@@ -1,0 +1,95 @@
+/* IOF XML Results Plugin Styles */
+
+.iofxmlresults-container {
+	width: 100%;
+}
+
+.iofxmlresults-container .cat-title {
+	margin: 1.2em 0 0.4em;
+}
+
+.iofxmlresults-container .category {
+	font-weight: bold;
+	font-size: 1.1em;
+}
+
+.iofxmlresults-summary-table {
+	border-collapse: collapse;
+	margin-bottom: 1.5em;
+	width: 100%;
+	max-width: 720px;
+}
+
+.iofxmlresults-summary-table td {
+	padding: 2px 8px;
+}
+
+.iofxmlresults-summary-table tr:nth-child(even) {
+	background-color: #ddd;
+}
+
+.iofxmlresults-splits-wrap {
+	overflow-x: auto;
+	margin-bottom: 2em;
+}
+
+.iofxmlresults-splits-table {
+	border-collapse: collapse;
+}
+
+.iofxmlresults-splits-table td {
+	padding: 1px 4px;
+	white-space: nowrap;
+}
+
+.iofxmlresults-container .time,
+.iofxmlresults-container .penalty,
+.iofxmlresults-container .c_tt,
+.iofxmlresults-container .c_ta,
+.iofxmlresults-container .c_ct,
+.iofxmlresults-container .c_ca,
+.iofxmlresults-container .loss {
+	text-align: right;
+}
+
+.iofxmlresults-container .head1,
+.iofxmlresults-container .pos,
+.iofxmlresults-container .name,
+.iofxmlresults-container .club,
+.iofxmlresults-container .time,
+.iofxmlresults-container .pos1 {
+	font-weight: bold;
+}
+
+.iofxmlresults-container .codes2,
+.iofxmlresults-container .rr2a,
+.iofxmlresults-container .rr3a {
+	background-color: #ffffe0;
+}
+
+.iofxmlresults-container .head1,
+.iofxmlresults-container .head2 {
+	background-color: #7eafcf;
+}
+
+.iofxmlresults-container .c_ts,
+.iofxmlresults-container .c_cs {
+	padding-left: 10px;
+}
+
+.iofxmlresults-container .rr1a {
+	background-color: #ddd;
+}
+
+.iofxmlresults-container .rrEa {
+	background-color: #f8e0f1;
+	font-style: italic;
+}
+
+.iofxmlresults-container .rrEb {
+	font-style: italic;
+}
+
+.iofxmlresults-container .rIdeal {
+	font-style: italic;
+}

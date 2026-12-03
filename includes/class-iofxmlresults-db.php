@@ -1,0 +1,172 @@
+<?php
+/**
+ * Database storage and upgrade management for IOF XML Results.
+ *
+ * @package IOFXMLResults
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class IOFXMLResults_DB {
+
+	/**
+	 * Option name storing the last installed plugin version.
+	 */
+	const OPTION_VERSION = 'iofxmlresults_version';
+
+	/**
+	 * Get the full database table name: <wp-prefix>-iofxmlresults.
+	 *
+	 * @return string
+	 */
+	public static function get_table_name() {
+		global $wpdb;
+		return $wpdb->prefix . '-iofxmlresults';
+	}
+
+	/**
+	 * Create or update the custom database table.
+	 */
+	public static function create_table() {
+		global $wpdb;
+
+		$table_name      = self::get_table_name();
+		$charset_collate = $wpdb->get_charset_collate();
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$sql = "CREATE TABLE `{$table_name}` (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			plugin_version varchar(32) NOT NULL,
+			file_key char(64) NOT NULL,
+			file_location text NOT NULL,
+			parsed_data longtext NOT NULL,
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			UNIQUE KEY version_file_key (plugin_version, file_key)
+		) {$charset_collate};";
+
+		dbDelta( $sql );
+	}
+
+	/**
+	 * Delete all rows from the <wp-prefix>-iofxmlresults table.
+	 */
+	public static function clear_all_data() {
+		global $wpdb;
+
+		$table_name = self::get_table_name();
+		$exists     = $wpdb->get_var(
+			$wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name )
+		);
+
+		if ( $exists === $table_name ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "TRUNCATE TABLE `{$table_name}`" );
+		}
+	}
+
+	/**
+	 * Check if the plugin version changed (upgrade/downgrade) and reset table data.
+	 */
+	public static function maybe_upgrade() {
+		$stored_version = get_option( self::OPTION_VERSION, '' );
+
+		if ( IOFXMLRESULTS_VERSION !== $stored_version ) {
+			self::create_table();
+			self::clear_all_data();
+			update_option( self::OPTION_VERSION, IOFXMLRESULTS_VERSION );
+		}
+	}
+
+	/**
+	 * Handle WordPress plugin upgrader completion.
+	 *
+	 * @param WP_Upgrader $upgrader Upgrader instance.
+	 * @param array       $hook_extra Extra info about the upgrade.
+	 */
+	public static function on_upgrader_process_complete( $upgrader, $hook_extra ) {
+		if ( empty( $hook_extra['type'] ) || 'plugin' !== $hook_extra['type'] ) {
+			return;
+		}
+
+		$plugin_basename = plugin_basename( IOFXMLRESULTS_PLUGIN_FILE );
+		$updated_plugins = array();
+
+		if ( ! empty( $hook_extra['plugins'] ) && is_array( $hook_extra['plugins'] ) ) {
+			$updated_plugins = $hook_extra['plugins'];
+		} elseif ( ! empty( $hook_extra['plugin'] ) ) {
+			$updated_plugins = array( $hook_extra['plugin'] );
+		}
+
+		if ( in_array( $plugin_basename, $updated_plugins, true ) ) {
+			self::clear_all_data();
+			delete_option( self::OPTION_VERSION );
+		}
+	}
+
+	/**
+	 * Retrieve cached parsed data for a given plugin version and file location.
+	 *
+	 * @param string $file_location Normalized file path or URL.
+	 * @return array|null Decoded parsed data array, or null if not cached.
+	 */
+	public static function get_cached_data( $file_location ) {
+		global $wpdb;
+
+		$table_name = self::get_table_name();
+		$file_key   = hash( 'sha256', (string) $file_location );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT parsed_data FROM `{$table_name}` WHERE plugin_version = %s AND file_key = %s LIMIT 1",
+				IOFXMLRESULTS_VERSION,
+				$file_key
+			)
+		);
+
+		if ( ! $row || empty( $row->parsed_data ) ) {
+			return null;
+		}
+
+		$decoded = json_decode( $row->parsed_data, true );
+		return is_array( $decoded ) ? $decoded : null;
+	}
+
+	/**
+	 * Save parsed data for the current plugin version and file location.
+	 *
+	 * @param string $file_location Normalized file path or URL.
+	 * @param array  $parsed_data   Structured parsed results data.
+	 * @return bool
+	 */
+	public static function save_cached_data( $file_location, array $parsed_data ) {
+		global $wpdb;
+
+		$table_name = self::get_table_name();
+		$file_key   = hash( 'sha256', (string) $file_location );
+		$json       = wp_json_encode( $parsed_data );
+
+		if ( false === $json ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$result = $wpdb->replace(
+			$table_name,
+			array(
+				'plugin_version' => IOFXMLRESULTS_VERSION,
+				'file_key'       => $file_key,
+				'file_location'  => (string) $file_location,
+				'parsed_data'    => $json,
+				'created_at'     => current_time( 'mysql' ),
+			),
+			array( '%s', '%s', '%s', '%s', '%s' )
+		);
+
+		return false !== $result;
+	}
+}
