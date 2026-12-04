@@ -59,12 +59,17 @@ class IOFXMLResults_DB {
 
 		$table_name = self::get_table_name();
 		$exists     = $wpdb->get_var(
-			$wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name )
+			$wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) )
 		);
 
 		if ( $exists === $table_name ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->query( "TRUNCATE TABLE `{$table_name}`" );
+			$result = $wpdb->query( "TRUNCATE TABLE `{$table_name}`" );
+			if ( false === $result ) {
+				// Fallback to DELETE if TRUNCATE is not permitted by DB privileges.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "DELETE FROM `{$table_name}`" );
+			}
 		}
 	}
 
