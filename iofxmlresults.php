@@ -3,7 +3,7 @@
  * Plugin Name: IOF XML Results
  * Description: Parses IOF XML 3.0 ResultList files from the WordPress Media Library and renders orienteering results and split-times tables.
  * Version: 1.0.2
- * Author: Backwoods Orienteering Klub
+ * Author: Mihai Ibanescu <mihai.ibanescu@gmail.com>
  * Text Domain: iofxmlresults
  *
  * @package IOFXMLResults
