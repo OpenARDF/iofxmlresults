@@ -82,6 +82,16 @@ class IOFXMLResults_Renderer {
 					<span class="controls"><?php echo esc_html( $km ); ?> km (<?php echo esc_html( $num_ctrl ); ?> Controls)</span>
 				</p>
 				<table class="iofxmlresults-summary-table">
+					<thead>
+						<tr>
+							<th class="pos"><?php esc_html_e( 'Pl', 'iofxmlresults' ); ?></th>
+							<th class="name"><?php esc_html_e( 'Name', 'iofxmlresults' ); ?></th>
+							<th class="club"><?php esc_html_e( 'Club', 'iofxmlresults' ); ?></th>
+							<th class="time"><?php esc_html_e( 'Time', 'iofxmlresults' ); ?></th>
+							<th class="loss"><?php esc_html_e( 'Behind', 'iofxmlresults' ); ?></th>
+							<th class="card"><?php esc_html_e( 'Card', 'iofxmlresults' ); ?></th>
+						</tr>
+					</thead>
 					<tbody>
 					<?php foreach ( $class['runners'] as $runner ) : ?>
 						<?php
@@ -117,6 +127,7 @@ class IOFXMLResults_Renderer {
 	 */
 	private static function render_splits_section( $event_name, $event_date, array $classes ) {
 		?>
+		<div class="iofxmlresults-splits-section">
 		<h1><?php echo esc_html( $event_name ); ?>, <?php esc_html_e( 'Split times', 'iofxmlresults' ); ?></h1>
 		<?php if ( '' !== $event_date ) : ?>
 			<h2><?php echo esc_html( $event_date ); ?></h2>
@@ -144,6 +155,10 @@ class IOFXMLResults_Renderer {
 
 			$chunks = array_chunk( $control_items, self::CONTROLS_PER_ROW );
 			?>
+			<div class="iofxmlresults-course-splits">
+			<div class="iofxmlresults-splits-controls">
+				<button type="button" class="iofxmlresults-toggle-cum" aria-pressed="false" data-hide-label="<?php echo esc_attr__( 'Hide cumulative times', 'iofxmlresults' ); ?>" data-show-label="<?php echo esc_attr__( 'Show cumulative times', 'iofxmlresults' ); ?>"><?php esc_html_e( 'Hide cumulative times', 'iofxmlresults' ); ?></button>
+			</div>
 			<div class="iofxmlresults-splits-wrap">
 				<table class="iofxmlresults-splits-table" width="1670px">
 					<colgroup>
@@ -188,7 +203,7 @@ class IOFXMLResults_Renderer {
 
 							foreach ( $chunks as $chunk_idx => $chunk ) :
 								$row_num = $chunk_idx + 1;
-								$cls_a   = 'rr' . $row_num . 'a';
+								$cls_a   = 'rr' . $row_num . 'a' . ( $chunk_idx > 0 ? ' iofxmlresults-cum-row' : '' );
 								$cls_b   = 'rr' . $row_num . 'b';
 								?>
 								<tr class="<?php echo esc_attr( $cls_a ); ?>">
@@ -278,8 +293,10 @@ class IOFXMLResults_Renderer {
 					</tbody>
 				</table>
 			</div>
+			</div>
 			<?php
 		endforeach;
+		echo '</div>';
 	}
 
 	/**
@@ -305,11 +322,13 @@ class IOFXMLResults_Renderer {
 			$diff  = isset( $runner[ $field . '_behind' ] ) ? $runner[ $field . '_behind' ] : null;
 		}
 
+		$cum_class = ( 'cum' === $mode ) ? ' iofxmlresults-cum-cell' : '';
+
 		if ( null === $sec ) {
 			if ( 'cum' === $mode && 'control' === $item['type'] ) {
-				echo '<td class="c_tt">-:&#8211;</td><td>&nbsp;</td><td>&nbsp;</td>';
+				echo '<td class="c_tt iofxmlresults-cum-cell">-:&#8211;</td><td class="iofxmlresults-cum-cell">&nbsp;</td><td class="iofxmlresults-cum-cell">&nbsp;</td>';
 			} else {
-				echo '<td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>';
+				echo '<td class="' . esc_attr( trim( $cum_class ) ) . '">&nbsp;</td><td class="' . esc_attr( trim( $cum_class ) ) . '">&nbsp;</td><td class="' . esc_attr( trim( $cum_class ) ) . '">&nbsp;</td>';
 			}
 			return;
 		}
@@ -325,11 +344,11 @@ class IOFXMLResults_Renderer {
 
 		printf(
 			'<td class="%1$s">%2$s</td><td class="%3$s">%4$s</td><td class="%5$s">%6$s</td>',
-			esc_attr( $prefix . 't' . $pos_class ),
+			esc_attr( $prefix . 't' . $pos_class . $cum_class ),
 			esc_html( $time_str ),
-			esc_attr( $prefix . 'a' . $pos_class ),
+			esc_attr( $prefix . 'a' . $pos_class . $cum_class ),
 			'' !== $diff_str ? esc_html( $diff_str ) : '&nbsp;',
-			esc_attr( $prefix . 'p' . $pos_class ),
+			esc_attr( $prefix . 'p' . $pos_class . $cum_class ),
 			'' !== $rank_str ? esc_html( $rank_str ) : '&nbsp;'
 		);
 	}

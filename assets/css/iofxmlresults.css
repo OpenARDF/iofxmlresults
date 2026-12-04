@@ -20,11 +20,23 @@
 	max-width: 720px;
 }
 
+.iofxmlresults-summary-table th,
 .iofxmlresults-summary-table td {
 	padding: 2px 8px;
 }
 
-.iofxmlresults-summary-table tr:nth-child(even) {
+.iofxmlresults-summary-table thead th {
+	background-color: #7eafcf;
+	font-weight: bold;
+	text-align: left;
+}
+
+.iofxmlresults-summary-table thead th.time,
+.iofxmlresults-summary-table thead th.loss {
+	text-align: right;
+}
+
+.iofxmlresults-summary-table tbody tr:nth-child(even) {
 	background-color: #ddd;
 }
 
@@ -92,4 +104,22 @@
 
 .iofxmlresults-container .rIdeal {
 	font-style: italic;
+}
+
+.iofxmlresults-splits-controls {
+	margin: 0.5em 0 0.75em;
+}
+
+.iofxmlresults-toggle-cum {
+	cursor: pointer;
+	padding: 4px 10px;
+	font-size: 0.9em;
+}
+
+.iofxmlresults-hide-cum .iofxmlresults-cum-cell {
+	visibility: hidden;
+}
+
+.iofxmlresults-hide-cum .iofxmlresults-cum-row {
+	display: none;
 }

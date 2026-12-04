@@ -2,7 +2,7 @@
 /**
  * Plugin Name: IOF XML Results
  * Description: Parses IOF XML 3.0 ResultList files from the WordPress Media Library and renders orienteering results and split-times tables.
- * Version: 1.0.0
+ * Version: 1.0.2
  * Author: Backwoods Orienteering Klub
  * Text Domain: iofxmlresults
  *
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'IOFXMLRESULTS_VERSION', '1.0.0' );
+define( 'IOFXMLRESULTS_VERSION', '1.0.1' );
 define( 'IOFXMLRESULTS_PLUGIN_FILE', __FILE__ );
 define( 'IOFXMLRESULTS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'IOFXMLRESULTS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -86,6 +86,14 @@ function iofxmlresults_register_assets() {
 	);
 
 	wp_register_script(
+		'iofxmlresults-frontend',
+		IOFXMLRESULTS_PLUGIN_URL . 'assets/js/iofxmlresults.js',
+		array(),
+		IOFXMLRESULTS_VERSION,
+		true
+	);
+
+	wp_register_script(
 		'iofxmlresults-block',
 		IOFXMLRESULTS_PLUGIN_URL . 'assets/js/block.js',
 		array( 'wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'wp-server-side-render', 'wp-i18n' ),
@@ -104,6 +112,7 @@ function iofxmlresults_register_block() {
 		array(
 			'api_version'     => 2,
 			'editor_script'   => 'iofxmlresults-block',
+			'script'          => 'iofxmlresults-frontend',
 			'style'           => 'iofxmlresults-style',
 			'render_callback' => 'iofxmlresults_render_block',
 			'attributes'      => array(
@@ -174,6 +183,7 @@ function iofxmlresults_shortcode( $atts ) {
 	);
 
 	wp_enqueue_style( 'iofxmlresults-style' );
+	wp_enqueue_script( 'iofxmlresults-frontend' );
 
 	return iofxmlresults_process_and_render(
 		array(
