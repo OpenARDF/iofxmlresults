@@ -1,8 +1,9 @@
 <?php
 /**
  * Plugin Name: IOF XML Results
+ * Plugin URI: https://github.com/mibanescu/iofxmlresults
  * Description: Parses IOF XML 3.0 ResultList files from the WordPress Media Library and renders orienteering results and split-times tables.
- * Version: 1.0.2
+ * Version: 1.1.0
  * Author: Mihai Ibanescu <mihai.ibanescu@gmail.com>
  * Text Domain: iofxmlresults
  *
@@ -13,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'IOFXMLRESULTS_VERSION', '1.0.1' );
+define( 'IOFXMLRESULTS_VERSION', '1.1.0' );
 define( 'IOFXMLRESULTS_PLUGIN_FILE', __FILE__ );
 define( 'IOFXMLRESULTS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'IOFXMLRESULTS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

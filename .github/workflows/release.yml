@@ -1,0 +1,45 @@
+name: Build & Attach Plugin Release Zip
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: simplexml, libxml
+
+      - name: Run unit tests
+        run: php tests/test-iofxmlresults.php
+
+      - name: Build WordPress plugin zip
+        run: |
+          mkdir -p build/iofxmlresults
+          rsync -av --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.gitattributes' \
+            --exclude='.gitignore' \
+            --exclude='tests' \
+            --exclude='build' \
+            --exclude='results-IOFv3.xml' \
+            --exclude='Raven Rock - November 2026 BOK-Only_coursedata.xml' \
+            ./ build/iofxmlresults/
+          (cd build && zip -r ../iofxmlresults.zip iofxmlresults)
+
+      - name: Upload iofxmlresults.zip to Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: iofxmlresults.zip
