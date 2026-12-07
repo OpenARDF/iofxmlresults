@@ -56,6 +56,8 @@ Start with failing browser tests for searching, clearing a filter, opening split
 
 Place a “Download XML file” link in the event header above the results when the original results XML has a public attachment URL. Test it on an XML-only embed and on a page with two events so each link opens its own source file.
 
+Exercise the class order setting with two embeds of the same XML attachment. Select fixed order in one and competitor-selected order in the other, then reload both with a warm cache. Each should display the leg places for its selected order.
+
 Review a fixed-order page and a radio page side by side on desktop and at phone width. On the fixed-order page, try finding the winner, comparing two runners at control 7, and following one runner through the finish. On the radio page, find a competitor and compare a leg run in different visit positions. Check long names, visible focus, readable headings, contrast, zoom, and horizontal scrolling confined to the wide comparison table. Save reviewed screenshots for both pages. Repeat the visual check on Charles’s WordPress theme to see where the plugin needs its own styles. The BOK development site is available for comparison if access is arranged.
 
 **Checkpoint 4.** Both sets of reader tasks succeed with keyboard and touch. Two embeds on one page behave independently. Existing posts render without resaving, and the WordPress editor preview agrees with the published page. Review the two designs before promoting the refreshed layout.
