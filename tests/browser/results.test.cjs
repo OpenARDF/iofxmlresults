@@ -39,13 +39,13 @@ before(async () => {
     ...mounts, '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
     { stdio: ['ignore', 'inherit', 'inherit'] });
   const ready = Date.now() + 180000;
-  while (!pages.has('other-score')) {
+  while (!pages.has('publication-cache')) {
     if (server.exitCode !== null || Date.now() > ready) throw new Error('WordPress fixtures did not start');
     try {
       const response = await fetch(base + '/?rest_route=/wp/v2/pages&per_page=50&_fields=id,slug');
       if (response.ok) for (const item of await response.json()) pages.set(item.slug, item.id);
     } catch (error) { if (error.name !== 'TypeError') throw error; }
-    if (!pages.has('other-score')) await new Promise(resolve => setTimeout(resolve, 500));
+    if (!pages.has('publication-cache')) await new Promise(resolve => setTimeout(resolve, 500));
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
 });
@@ -275,4 +275,94 @@ test('SI-Droid tablet standings and every split agree with its two native HTML r
   await page.goto(base + '/?page_id=' + pages.get('other-score'));
   const other = runner(page, 'ReviewB').locator('xpath=ancestor::tr');
   assert.deepEqual(await other.locator('.iof-score').allTextContents(), ['Score 60', 'Penalty 10']);
+});
+
+test('paired Eno publication supplies every result and every split, independently of XML entrants', async t => {
+  const page = await visit(t, 'published-eno');
+  const view = page.locator('.iofxmlresults-modern');
+  const data = JSON.parse(await fs.readFile(path.join(root, 'tests/fixtures/radio-eno-public.json'), 'utf8'));
+  assert.match(await view.locator('dl').innerText(), /Published results\s+8\s+Categories\s+3/i);
+  assert.equal(await view.getByText(data.publicationNotice, { exact: true }).count(), 1);
+  assert.equal(await view.locator('.iof-result').count(), 8);
+  for (const category of data.categories) {
+    const group = view.locator('.iof-category').filter({ has: page.getByRole('heading', { name: category.name + ' (' + category.results.length + ')', exact: true }) });
+    for (const result of category.results) {
+      const row = runner(group, result.competitor).locator('xpath=ancestor::tr');
+      for (const [label, value] of Object.entries({ Place: result.place, Status: result.status, Points: result.points, Runtime: result.runtime, 'Punch order': result.punches })) {
+        assert.equal((await row.locator('td[data-label="' + label + '"]').textContent()).trim(), value);
+      }
+      const splits = (await detail(group, result.competitor)).locator('.iof-leg-table tbody tr');
+      assert.deepEqual(await splits.evaluateAll(rows => rows.map(tr => Array.from(tr.cells, td => td.textContent))), result.splits.map(s =>
+        [s.from, s.control, s.status, s.legTime, s.cumulativeTime, s.legPlace || '–']));
+    }
+  }
+  const xml = await page.request.get(await view.getByRole('link', { name: 'Download XML file' }).getAttribute('href'));
+  assert.match(await xml.text(), /<ControlCode>221<\/ControlCode>/);
+  assert.equal(await view.getByRole('heading', { name: 'Championship awards' }).count(), 0);
+});
+
+test('absent, mismatched and malformed JSON keep the full XML display; editors see the reason', async t => {
+  const page = await visit(t, 'eno-xml-shortcode');
+  const view = page.locator('.iofxmlresults-modern');
+  const original = await view.innerText();
+  assert.match(original, /Entrants\s+10/);
+  for (const slug of ['wrong-publication', 'malformed-publication']) {
+    await page.goto(base + '/?page_id=' + pages.get(slug));
+    assert.equal(await view.innerText(), original);
+    assert.equal(await view.locator('.iof-result').count(), 10);
+    assert.equal(await page.locator('.iofxmlresults-publication-warning').count(), 0);
+  }
+  await page.goto(base + '/wp-login.php');
+  await page.locator('#user_login').fill('admin');
+  await page.locator('#user_pass').fill(password);
+  await page.locator('#wp-submit').click();
+  for (const [slug, reason] of [['wrong-publication', /event name or start/i], ['malformed-publication', /invalid JSON/i]]) {
+    await page.goto(base + '/?page_id=' + pages.get(slug));
+    assert.match(await page.locator('.iofxmlresults-publication-warning').innerText(), reason);
+    assert.match(await view.innerText(), /Entrants\s+10/);
+  }
+  await page.goto(base + '/wp-admin/post.php?post=' + pages.get('wrong-publication') + '&action=edit');
+  const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+  await canvas.locator('.iofxmlresults-publication-warning').waitFor({ timeout: 25000 });
+  await page.keyboard.press('Escape');
+  await canvas.locator('.iof-event-header h2').click();
+  await page.getByRole('button', { name: 'Remove public results JSON' }).click();
+  await canvas.locator('.iofxmlresults-publication-warning').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Select public results JSON' }).click();
+  await page.getByRole('tab', { name: 'Media Library' }).click();
+  await page.getByRole('checkbox', { name: /public-results\.json/ }).first().click();
+  await page.locator('.media-button-select').click();
+  await canvas.getByText('Published results', { exact: true }).waitFor();
+});
+
+test('awards, duplicate names and explicit artifact attachments survive the shortcode', async t => {
+  const page = await visit(t, 'eno-assets');
+  const view = page.locator('.iofxmlresults-modern');
+  assert.equal(await runner(view, 'Long Runner 1').count(), 2);
+  assert.match(await view.innerText(), /Bib 009/);
+  assert.match(await view.innerText(), /National awards[\s\S]*Gold[\s\S]*Review Club[\s\S]*P02/i);
+  for (const [label, expected] of [['Printable HTML', 'Eno printable review'], ['Split results PDF', '%PDF-'], ['Split results CSV', 'Competitor,Place']]) {
+    const response = await page.request.get(await view.getByRole('link', { name: label, exact: true }).getAttribute('href'));
+    assert.equal(response.status(), 200);
+    assert.ok((await response.text()).includes(expected));
+  }
+  const diagram = view.getByRole('link', { name: /course diagram/i });
+  const response = await page.request.get(await diagram.getAttribute('href'));
+  assert.equal((await response.body()).subarray(1, 4).toString(), 'PNG');
+  await page.goto(base + '/?page_id=' + pages.get('eno-absent-assets'));
+  assert.equal(await view.getByRole('link').count(), 1);
+  assert.equal(await view.getByRole('link', { name: 'Download XML file' }).count(), 1);
+});
+
+test('warm results follow same-path file corrections, replacement and removal', async t => {
+  const page = await visit(t, 'publication-cache');
+  const [cold, warm, corrected, wrong, replacement, removed] = JSON.parse(await page.locator('pre').innerText());
+  assert.match(cold, /Fox-1/);
+  assert.equal(warm, cold);
+  assert.match(corrected, /Long Winner 1/);
+  assert.match(wrong, /Ono 2m/);
+  assert.doesNotMatch(wrong, /Fox-1/);
+  assert.match(replacement, /Review Club/);
+  assert.match(removed, /Long Runner 3/);
+  assert.doesNotMatch(removed, /Fox-1/);
 });
