@@ -235,6 +235,10 @@ class IOFXMLResults_Parser {
 		$runners  = &$class['runners'];
 		$controls = $class['controls'];
 		$num_ctrl = count( $controls );
+		if ( 0 === $num_ctrl ) {
+			// A standings-only export supplies no last control for a finish-leg comparison.
+			return;
+		}
 		// After an omitted or conflicting visit the remaining columns cannot be
 		// aligned safely, especially on loops. An explicit Missing still owns its slot.
 		foreach ( $runners as &$runner ) {
