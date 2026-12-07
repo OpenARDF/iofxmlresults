@@ -76,6 +76,8 @@ On staging, install v1.1.0, create a shortcode page and a block page, and warm t
 
 **Release checkpoint.** Require the parser, ranking, WordPress integration, browser, and visual regression checks to pass for both course types. Retain the reviewed screenshots, fixture expectations, and upgrade/rollback results with the release. Review intentional visual differences individually before updating snapshots.
 
+The [checkpoint 6 staging report](../tests/staging/README.md) records the in-place ZIP upgrade and rollback, browser and theme matrix, larger-event measurements and screenshot comparisons.
+
 ## Regression fixture matrix
 
 | Fixture | Acceptance examples |

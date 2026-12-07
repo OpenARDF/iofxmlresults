@@ -32,7 +32,8 @@ Use a Git checkout that includes tests and fixtures. With Node 24 or later, run 
 
 ```sh
 scratch=$(mktemp -d)
-npm install --prefix "$scratch" --no-save @wp-playground/cli@3.1.68 playwright-core@1.65.2
+cp tests/browser/package.json "$scratch/"
+npm install --prefix "$scratch"
 "$scratch/node_modules/.bin/playwright-core" install chromium
 NODE_PATH="$scratch/node_modules" IOF_SCREENSHOTS="$scratch/screenshots" node --test tests/browser/results.test.cjs
 ```
@@ -40,3 +41,5 @@ NODE_PATH="$scratch/node_modules" IOF_SCREENSHOTS="$scratch/screenshots" node --
 On Linux, use `install --with-deps chromium` when the browser system libraries are missing. Alternatively, set `CHROME_BIN` to an installed Chrome executable. The tests start and stop a local WordPress instance. Set `IOF_TEST_PORT` to use a port other than 9495. To repeat the test with a local theme, set `IOF_TEST_THEMES` to a directory with the unpacked theme and its parent, and `IOF_TEST_THEME` to the active theme’s directory name.
 
 Playground 3.1.68 pins an older Octokit dependency through its storage package. npm reports a deprecation for `@octokit/webhooks-types@7.6.1` during test setup. The browser suite uses local files and never calls the Octokit integration. This upstream install warning can be revisited when upgrading Playground.
+
+The test manifest selects patched versions of Playground’s transitive `ws` and `qs` dependencies. Its installer permission is limited to the pinned native file-lock helper. These packages are excluded from the plugin ZIP.

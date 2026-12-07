@@ -1,7 +1,7 @@
 <?php
 // Playground mounts a frozen v1.1.0 checkout. Use WordPress's real upload,
 // attachment and block paths so the captured HTML also exercises the cache.
-$source = WP_PLUGIN_DIR . '/iofxmlresults/tests/fixture-results.xml';
+$source = $source ?? WP_PLUGIN_DIR . '/iofxmlresults/tests/fixture-results.xml';
 if ( ! is_readable( $source ) || 0 === filesize( $source ) ) {
 	throw new RuntimeException( 'The frozen checkout must include the fixed-order XML fixture.' );
 }

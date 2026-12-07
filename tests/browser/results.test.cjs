@@ -35,7 +35,7 @@ before(async () => {
   ] }));
   const pkg = require.resolve('@wp-playground/cli/package.json');
   server = spawn(process.execPath, [path.join(path.dirname(pkg), 'wp-playground.js'), 'server',
-    '--port=' + port, '--wp=7.1.5', '--php=8.4',
+    '--port=' + port, '--wp=7.1.5', '--php=8.4', '--workers=6',
     ...mounts, '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
     { stdio: ['ignore', 'inherit', 'inherit'] });
   const ready = Date.now() + 180000;

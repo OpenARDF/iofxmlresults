@@ -27,7 +27,7 @@ class IOFXMLResults_DB {
 	}
 
 	/**
-	 * Create or update the custom database table.
+	 * Create the cache table if absent. The columns and index match v1.1.0.
 	 */
 	public static function create_table() {
 		global $wpdb;
@@ -35,9 +35,9 @@ class IOFXMLResults_DB {
 		$table_name      = self::get_table_name();
 		$charset_collate = $wpdb->get_charset_collate();
 
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-
-		$sql = "CREATE TABLE `{$table_name}` (
+		// dbDelta describes this historical hyphenated name without quoting it.
+		// Keep the original table and index in place. Future schema changes need an explicit migration.
+		$sql = "CREATE TABLE IF NOT EXISTS `{$table_name}` (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			plugin_version varchar(32) NOT NULL,
 			file_key char(64) NOT NULL,
@@ -48,7 +48,7 @@ class IOFXMLResults_DB {
 			UNIQUE KEY version_file_key (plugin_version, file_key)
 		) {$charset_collate};";
 
-		dbDelta( $sql );
+		return false !== $wpdb->query( $sql );
 	}
 
 	/**
@@ -80,7 +80,9 @@ class IOFXMLResults_DB {
 		$stored_version = get_option( self::OPTION_VERSION, '' );
 
 		if ( IOFXMLRESULTS_VERSION !== $stored_version ) {
-			self::create_table();
+			if ( ! self::create_table() ) {
+				return;
+			}
 			self::clear_all_data();
 			update_option( self::OPTION_VERSION, IOFXMLRESULTS_VERSION );
 		}
@@ -106,8 +108,21 @@ class IOFXMLResults_DB {
 			$updated_plugins = array( $hook_extra['plugin'] );
 		}
 
-		if ( in_array( $plugin_basename, $updated_plugins, true ) ) {
-			self::clear_all_data();
+		// Dashboard ZIP replacements report an install, without a plugin name in hook_extra.
+		if ( 'install' === ( $hook_extra['action'] ?? '' ) && $upgrader instanceof Plugin_Upgrader &&
+			! empty( $upgrader->result ) && ! is_wp_error( $upgrader->result ) ) {
+			$updated_plugins[] = $upgrader->plugin_info();
+		}
+		if ( ! in_array( $plugin_basename, $updated_plugins, true ) ) {
+			return;
+		}
+		self::clear_all_data();
+		// This hook runs in the outgoing code. v1.1.0 uses this option to decide whether
+		// to rebuild its identical table. Leave the empty, compatible table ready for rollback.
+		$incoming = get_file_data( IOFXMLRESULTS_PLUGIN_FILE, array( 'version' => 'Version' ) );
+		if ( '1.1.0' === $incoming['version'] ) {
+			update_option( self::OPTION_VERSION, '1.1.0' );
+		} else {
 			delete_option( self::OPTION_VERSION );
 		}
 	}
