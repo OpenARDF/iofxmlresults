@@ -11,16 +11,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class IOFXMLResults_Parser {
 
-	// Cached event arrays from earlier parsers lack the per-runner XML records.
-	const DATA_FORMAT = 2;
+	// The cache includes calculated ranks as well as parsed source records.
+	const DATA_FORMAT = 4;
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
 	 *
 	 * @param string $file_path Absolute path to XML file.
+	 * @param array $course_orders Course order by zero-based ClassResult index. Use 'any' for competitor-selected order.
 	 * @return array|WP_Error Structured event/class/runner/split data or WP_Error.
 	 */
-	public static function parse_file( $file_path ) {
+	public static function parse_file( $file_path, array $course_orders = array() ) {
 		if ( ! file_exists( $file_path ) || ! is_readable( $file_path ) ) {
 			return new WP_Error( 'iofxmlresults_file_not_found', __( 'XML file could not be read from disk.', 'iofxmlresults' ) );
 		}
@@ -30,16 +31,17 @@ class IOFXMLResults_Parser {
 			return new WP_Error( 'iofxmlresults_empty_file', __( 'XML file is empty.', 'iofxmlresults' ) );
 		}
 
-		return self::parse_xml_string( $xml_content );
+		return self::parse_xml_string( $xml_content, $course_orders );
 	}
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList XML string.
 	 *
 	 * @param string $xml_content Raw XML string.
+	 * @param array $course_orders Course order by zero-based ClassResult index. Use 'any' for competitor-selected order.
 	 * @return array|WP_Error
 	 */
-	public static function parse_xml_string( $xml_content ) {
+	public static function parse_xml_string( $xml_content, array $course_orders = array() ) {
 		$prev_use_errors = libxml_use_internal_errors( true );
 		$xml             = simplexml_load_string( $xml_content, 'SimpleXMLElement', LIBXML_NOCDATA );
 
@@ -71,7 +73,9 @@ class IOFXMLResults_Parser {
 		$classes = array();
 
 		foreach ( $xml->ClassResult as $class_result ) {
-			$classes[] = self::parse_class_result( $class_result );
+			// Class names can repeat. A score or an exporter name does not establish course order.
+			$any_order = 'any' === ( $course_orders[ count( $classes ) ] ?? 'fixed' );
+			$classes[] = self::parse_class_result( $class_result, $any_order );
 		}
 
 		return array(
@@ -86,9 +90,10 @@ class IOFXMLResults_Parser {
 	 * Parse a single ClassResult node and compute split rankings & ideal times.
 	 *
 	 * @param SimpleXMLElement $class_result ClassResult XML element.
+	 * @param bool $any_order Whether competitors choose their own visit order.
 	 * @return array
 	 */
-	private static function parse_class_result( $class_result ) {
+	private static function parse_class_result( $class_result, $any_order ) {
 		$class_name = isset( $class_result->Class->Name ) ? trim( (string) $class_result->Class->Name ) : '';
 		if ( '' === $class_name && isset( $class_result->Course->Name ) ) {
 			$class_name = trim( (string) $class_result->Course->Name );
@@ -121,10 +126,18 @@ class IOFXMLResults_Parser {
 			$start_ts  = isset( $res->StartTime ) ? strtotime( (string) $res->StartTime ) : false;
 			$finish_ts = isset( $res->FinishTime ) ? strtotime( (string) $res->FinishTime ) : false;
 
-			// If Time is omitted (e.g., MP with StartTime & FinishTime), compute elapsed seconds for the Finish cell in splits.
 			$elapsed_sec = null === $time_sec ? null : (int) $time_sec;
 			if ( null === $elapsed_sec && false !== $start_ts && false !== $finish_ts && $finish_ts >= $start_ts ) {
 				$elapsed_sec = $finish_ts - $start_ts;
+			}
+			// Live and retired runners can have a published elapsed time without finishing.
+			// Fixed-order tables also show classified runtimes for MP, DSQ and unofficial
+			// runners. Their finish leg still requires the final prescribed visit.
+			$finished = false !== $finish_ts || in_array( $status, array( 'OK', 'Finished', 'OverTime' ), true );
+			$fixed_result_time = ! $any_order && in_array( $status, array( 'MissingPunch', 'Disqualified', 'NotCompeting' ), true );
+			$finish_cum = null;
+			if ( $finished || $fixed_result_time ) {
+				$finish_cum = $any_order ? ( $time_sec ?? $elapsed_sec ) : $elapsed_sec;
 			}
 
 			// Score types are exporter-defined and may repeat. Preserve their text
@@ -138,7 +151,8 @@ class IOFXMLResults_Parser {
 			}
 
 			$splits            = array();
-			$regular_splits    = array();
+			$regular_codes     = array();
+			$legs              = array();
 			$additional_splits = array();
 
 			foreach ( $res->SplitTime as $split ) {
@@ -155,46 +169,20 @@ class IOFXMLResults_Parser {
 						'time' => null === $record['time_sec'] ? null : (int) $record['time_sec'],
 					);
 				} else {
-					$regular_splits[ $split_index ] = $record;
+					$regular_codes[] = $record['code'];
+					$legs[]          = array( 'split_index' => $split_index );
 				}
 			}
 
 			// A DNF can supply only the beginning of the course. Append headings
 			// when a longer sequence confirms every existing column. If the export
 			// declares a control count, wait for a sequence of exactly that length.
-			$visit_count = count( $regular_splits );
-			if ( $visit_count > count( $control_codes ) ) {
-				$candidate     = array_column( $regular_splits, 'code' );
+			$visit_count = count( $regular_codes );
+			if ( ! $any_order && $visit_count > count( $control_codes ) ) {
 				$usable_length = empty( $control_codes ) || 0 === $number_of_controls || $visit_count === $number_of_controls;
-				if ( $usable_length && array_slice( $candidate, 0, count( $control_codes ) ) === $control_codes ) {
-					$control_codes = $candidate;
+				if ( $usable_length && array_slice( $regular_codes, 0, count( $control_codes ) ) === $control_codes ) {
+					$control_codes = $regular_codes;
 				}
-			}
-
-			// Compute leg split times (delta from previous control).
-			$legs      = array();
-			$prev_time = 0;
-			$prev_ok   = true;
-
-			foreach ( $regular_splits as $split_index => $sp ) {
-				// Keep whole-second arithmetic for the existing course comparison.
-				if ( 'Missing' !== $sp['status'] && null !== $sp['time_sec'] ) {
-					$cum = (int) $sp['time_sec'];
-					$leg = ( $prev_ok && $cum >= $prev_time ) ? ( $cum - $prev_time ) : null;
-					$prev_time = $cum;
-					$prev_ok   = true;
-				} else {
-					$cum     = null;
-					$leg     = null;
-					$prev_ok = false;
-				}
-				$legs[] = array( 'split_index' => $split_index, 'cum' => $cum, 'leg' => $leg );
-			}
-
-			// Finish leg.
-			$finish_leg = null;
-			if ( null !== $elapsed_sec && $prev_ok && $elapsed_sec >= $prev_time ) {
-				$finish_leg = $elapsed_sec - $prev_time;
 			}
 
 			$runners[] = array(
@@ -210,8 +198,8 @@ class IOFXMLResults_Parser {
 				'splits'            => $splits,
 				'punch_order'       => self::punch_order( $splits ),
 				'legs'              => $legs,
-				'finish_cum'        => $elapsed_sec,
-				'finish_leg'        => $finish_leg,
+				'finish_cum'        => $finish_cum,
+				'finish_leg'        => null,
 				'additional_splits' => $additional_splits,
 			);
 		}
@@ -224,11 +212,62 @@ class IOFXMLResults_Parser {
 			$number_of_controls = count( $controls );
 		}
 
-		// Rank cumulative and leg splits across all runners in this class.
-		$num_ctrl       = count( $controls );
+		$class = array(
+			'name'               => $class_name,
+			'course_order'       => $any_order ? 'any' : 'fixed',
+			'length_meters'      => $length_meters,
+			'number_of_controls' => $number_of_controls,
+			'controls'           => $controls,
+			'runners'            => $runners,
+			'ideal_legs'         => array(),
+			'ideal_finish_leg'   => null,
+			'ideal_total'        => null,
+		);
+		if ( $any_order ) {
+			self::rank_directed_legs( $class['runners'] );
+		} else {
+			self::rank_fixed_course( $class );
+		}
+		return $class;
+	}
+
+	/** Compare prescribed visit slots, including separate appearances of the same code. */
+	private static function rank_fixed_course( array &$class ) {
+		$runners  = &$class['runners'];
+		$controls = $class['controls'];
+		$num_ctrl = count( $controls );
+		if ( 0 === $num_ctrl ) {
+			// A standings-only export supplies no last control for a finish-leg comparison.
+			return;
+		}
+		// After an omitted or conflicting visit the remaining columns cannot be
+		// aligned safely, especially on loops. An explicit Missing still owns its slot.
+		foreach ( $runners as &$runner ) {
+			$matches   = true;
+			$prev_time = 0;
+			foreach ( $runner['legs'] as $i => &$leg ) {
+				$split   = $runner['splits'][ $leg['split_index'] ];
+				$matches = $matches && '' !== $split['code'] && $split['code'] === ( $controls[ $i ]['code'] ?? null );
+				$time    = $split['time_sec'];
+				// Preserve the precision of the legacy table. Missing and untimed
+				// visits break the leg on either side, but keep their column.
+				$cum = $matches && 'OK' === $split['status'] && null !== $time && $time >= 0 ? (int) $time : null;
+				$leg['cum'] = $cum;
+				$leg['leg'] = null !== $cum && null !== $prev_time && $cum >= $prev_time ? $cum - $prev_time : null;
+				$prev_time  = $cum;
+			}
+			unset( $leg );
+			$finish = $runner['finish_cum'];
+			if ( $matches && count( $runner['legs'] ) === $class['number_of_controls']
+				&& null !== $prev_time && null !== $finish && $finish >= $prev_time ) {
+				$runner['finish_leg'] = $finish - $prev_time;
+			}
+		}
+		unset( $runner );
+
 		$ideal_legs     = array();
 		$ideal_total    = 0;
-		$ideal_complete = true;
+		$ideal_complete = $num_ctrl === $class['number_of_controls'];
 
 		for ( $c = 0; $c < $num_ctrl; $c++ ) {
 			self::rank_split_column( $runners, $c, 'cum' );
@@ -250,16 +289,95 @@ class IOFXMLResults_Parser {
 			$ideal_complete = false;
 		}
 
-		return array(
-			'name'               => $class_name,
-			'length_meters'      => $length_meters,
-			'number_of_controls' => $number_of_controls,
-			'controls'           => $controls,
-			'runners'            => $runners,
-			'ideal_legs'         => $ideal_legs,
-			'ideal_finish_leg'   => $best_finish_leg,
-			'ideal_total'        => $ideal_complete ? $ideal_total : null,
-		);
+		$class['ideal_legs']       = $ideal_legs;
+		$class['ideal_finish_leg'] = $best_finish_leg;
+		$class['ideal_total']      = $ideal_complete ? $ideal_total : null;
+	}
+
+	/** Rank observed legs within this class, independently of each runner's visit numbers. */
+	private static function rank_directed_legs( array &$runners ) {
+		$groups = array();
+		foreach ( $runners as $runner_index => &$runner ) {
+			$runner['directed_legs'] = array();
+			$order  = $runner['punch_order'];
+			$finish = $runner['finish_cum'];
+			if ( null !== $finish && 'DidNotStart' !== $runner['status'] ) {
+				$order[] = null;
+			}
+
+			// Null is a synthetic start on the left and finish on the right.
+			// A literal control named "Start" or "Finish" remains a distinct endpoint.
+			$from           = null;
+			$from_code      = null;
+			$from_time      = 0;
+			$from_confirmed = true;
+			foreach ( $order as $leg_index => $to ) {
+				$split   = null === $to ? null : $runner['splits'][ $to ];
+				$to_code = $split['code'] ?? null;
+				$to_time = null === $to ? $finish : $split['time_sec'];
+				$seconds = self::leg_seconds( $from_time, $to_time );
+				$runner['directed_legs'][] = array(
+					'from_split' => $from,
+					'to_split'   => $to,
+					'seconds'    => $seconds,
+					'rank'       => null,
+				);
+				// XML sequence breaks timestamp ties for display. Either tied control
+				// could actually be first, so neither identifies a comparable endpoint.
+				$next       = $order[ $leg_index + 1 ] ?? null;
+				$tied       = null !== $to && null !== $to_time && (
+					( null !== $from && $from_time === $to_time ) ||
+					( null !== $next && $runner['splits'][ $next ]['time_sec'] === $to_time )
+				);
+				// An Additional may be rankable, duplicate, or invalid in the radio
+				// export. Its known location can still start the next valid leg.
+				$known      = '' !== $to_code && ! $tied;
+				$rankable   = null === $to || 'OK' === $split['status'];
+				// A bare result time, or two visits to one code, does not identify a course leg.
+				if ( $seconds > 0 && $from_confirmed && $known && $rankable && $from_code !== $to_code ) {
+					$key = serialize( array( $from_code, $to_code ) );
+					$groups[ $key ][] = array( $runner_index, $leg_index, $seconds );
+				}
+				$from           = $to;
+				$from_code      = $to_code;
+				$from_time      = $to_time;
+				$from_confirmed = $known && ( $rankable || 'Additional' === $split['status'] );
+			}
+		}
+		unset( $runner );
+
+		foreach ( $groups as $entries ) {
+			foreach ( self::places( array_column( $entries, 2 ) ) as $index => $rank ) {
+				list( $runner_index, $leg_index ) = $entries[ $index ];
+				$runners[ $runner_index ]['directed_legs'][ $leg_index ]['rank'] = $rank;
+			}
+		}
+	}
+
+	/** Preserve decimal ties to nanosecond precision across different start times. */
+	private static function leg_seconds( $from, $to ) {
+		if ( null === $from || null === $to || $from < 0 || $to < $from ) {
+			return null;
+		}
+		$seconds = $to - $from;
+		return is_float( $seconds ) ? self::normalize_seconds( round( $seconds, 9 ) ) : $seconds;
+	}
+
+	/** Competition ranking keeps equal times together and skips occupied places (1, 1, 3). */
+	private static function places( array $times ) {
+		asort( $times, SORT_NUMERIC );
+		$previous = null;
+		$position = 0;
+		$place    = 0;
+		foreach ( $times as $index => $time ) {
+			++$position;
+			// Integral and fractional XML representations of the same duration tie.
+			if ( null === $previous || $previous != $time ) {
+				$place    = $position;
+				$previous = $time;
+			}
+			yield $index => $place;
+		}
 	}
 
 	/** IOF elapsed times can contain fractional seconds. An absent time is distinct from zero. */
@@ -268,9 +386,11 @@ class IOFXMLResults_Parser {
 		if ( ! is_numeric( $text ) || ! is_finite( (float) $text ) ) {
 			return null;
 		}
-		$seconds = $text + 0;
-		// The JSON cache encodes integral floats as integers. Normalize them
-		// here so a fresh parse and a cached read agree.
+		return self::normalize_seconds( $text + 0 );
+	}
+
+	/** The JSON cache encodes integral floats as integers. Match it on fresh reads. */
+	private static function normalize_seconds( $seconds ) {
 		if ( is_float( $seconds ) && (float) (int) $seconds === $seconds ) {
 			return (int) $seconds;
 		}
@@ -325,18 +445,9 @@ class IOFXMLResults_Parser {
 			return null;
 		}
 
-		asort( $values, SORT_NUMERIC );
-		$best_time = reset( $values );
-		$rank      = 0;
-		$pos       = 0;
-		$prev_val  = null;
-
-		foreach ( $values as $r_idx => $val ) {
-			++$pos;
-			if ( $val !== $prev_val ) {
-				$rank     = $pos;
-				$prev_val = $val;
-			}
+		$best_time = min( $values );
+		foreach ( self::places( $values ) as $r_idx => $rank ) {
+			$val = $values[ $r_idx ];
 			$runners[ $r_idx ]['legs'][ $ctrl_idx ][ $type . '_rank' ]   = $rank;
 			$runners[ $r_idx ]['legs'][ $ctrl_idx ][ $type . '_behind' ] = $val - $best_time;
 		}
@@ -367,18 +478,9 @@ class IOFXMLResults_Parser {
 			return null;
 		}
 
-		asort( $values, SORT_NUMERIC );
-		$best_time = reset( $values );
-		$rank      = 0;
-		$pos       = 0;
-		$prev_val  = null;
-
-		foreach ( $values as $r_idx => $val ) {
-			++$pos;
-			if ( $val !== $prev_val ) {
-				$rank     = $pos;
-				$prev_val = $val;
-			}
+		$best_time = min( $values );
+		foreach ( self::places( $values ) as $r_idx => $rank ) {
+			$val = $values[ $r_idx ];
 			$runners[ $r_idx ][ $field . '_rank' ]   = $rank;
 			$runners[ $r_idx ][ $field . '_behind' ] = $val - $best_time;
 		}
