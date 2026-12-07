@@ -28,8 +28,9 @@ require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-publicatio
  * Plugin activation hook: create table and record current version.
  */
 function iofxmlresults_activate() {
-	IOFXMLResults_DB::create_table();
-	update_option( IOFXMLResults_DB::OPTION_VERSION, IOFXMLRESULTS_VERSION );
+	if ( IOFXMLResults_DB::create_table() ) {
+		update_option( IOFXMLResults_DB::OPTION_VERSION, IOFXMLRESULTS_VERSION );
+	}
 }
 register_activation_hook( __FILE__, 'iofxmlresults_activate' );
 

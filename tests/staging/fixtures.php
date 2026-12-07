@@ -21,6 +21,8 @@ function staging_large_event() {
 }
 
 function staging_legacy_pages() {
+	update_option( 'blogname', 'Orienteering Results' );
+	update_option( 'blogdescription', '' );
 	$source = __DIR__ . '/../fixture-results.xml';
 	require __DIR__ . '/../baseline/seed-wordpress.php';
 	$large = staging_large_event();

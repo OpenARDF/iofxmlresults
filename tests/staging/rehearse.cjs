@@ -28,8 +28,9 @@ async function classicPages(page, pages) {
     assert.equal(await container.locator('.iofxmlresults-summary-table tbody tr').count(), 7);
     assert.match(await container.innerText(), /38:30/);
     assert.match(await container.innerText(), /24:01/);
-    snapshots.push(digest(await container.innerHTML()));
-    const toggle = container.getByRole('button', { name: 'Hide cumulative times' }).first();
+    // Ignore indentation between elements while retaining every cell, label and attribute.
+    snapshots.push(digest((await container.innerHTML()).replace(/>\s+</g, '><')));
+    const toggle = container.locator('.iofxmlresults-toggle-cum').first();
     await toggle.click();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   }
@@ -191,7 +192,7 @@ async function main() {
     await new Promise(resolve => site.server.close(resolve));
     await new Promise(resolve => site.server.listen(port, '127.0.0.1', resolve));
     const php = async code => {
-      const r = await site.playground.run({ code: "<?php require '/wordpress/wp-load.php'; require_once ABSPATH . 'wp-admin/includes/plugin.php'; require_once '/iof-tests/staging/fixtures.php'; " + code });
+      const r = await site.playground.run({ code: "<?php require '/wordpress/wp-load.php'; require_once ABSPATH . 'wp-admin/includes/admin.php'; require_once '/iof-tests/staging/fixtures.php'; " + code });
       assert.equal(r.exitCode, 0, r.errors || r.text);
       assert.equal(r.errors, '', r.errors);
       return JSON.parse(r.text);
@@ -273,4 +274,4 @@ async function main() {
     await fs.rm(temp, { recursive: true, force: true });
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
