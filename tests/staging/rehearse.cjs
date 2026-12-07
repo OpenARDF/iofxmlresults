@@ -92,7 +92,7 @@ async function reader(browser, engine, pages) {
     await page.goto(url(pages.score));
     assert.equal(await view.locator('.iof-result').count(), 6);
     await view.getByRole('searchbox').fill('Drift');
-    assert.match(await view.locator('.iof-result:visible').innerText(), /20|50/);
+    assert.ok((await view.locator('.iof-result:visible .iof-score').allTextContents()).includes('Net 50'));
     await page.goto(url(pages.radio));
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await view.locator('.iof-result').count(), 8);
@@ -100,8 +100,8 @@ async function reader(browser, engine, pages) {
     await radio.tap();
     const legs = view.locator('[id="' + await radio.getAttribute('aria-controls') + '"]');
     assert.ok(await legs.isVisible());
-    const fox = legs.locator('tbody tr').filter({ has: page.getByRole('cell', { name: 'Fox-2', exact: true }) }).first();
-    assert.deepEqual((await fox.locator('td').allTextContents()).slice(3), ['00:07:51', '00:19:35', '1']);
+    const rows = await legs.locator('.iof-leg-table tbody tr').evaluateAll(trs => trs.map(tr => Array.from(tr.cells, td => td.textContent)));
+    assert.ok(rows.some(row => row.join('|') === 'Fox-1|Fox-2|OK|00:07:51|00:19:35|1'));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await capture(page, engine + '-radio-phone', radio);
   } finally { await page.close(); }
@@ -164,6 +164,8 @@ async function main() {
   if (!output || !candidateZip || !oldZip) throw new Error('Usage: node rehearse.cjs V1_1_0_ZIP CANDIDATE_ZIP OUTPUT_DIR');
   const [old, candidate] = await Promise.all([fs.readFile(oldZip), fs.readFile(candidateZip)]);
   assert.equal(digest(old), upstreamHash, 'Use the published v1.1.0 package');
+  const entries = execFileSync('unzip', ['-Z1', candidateZip], { encoding: 'utf8' }).trim().split('\n');
+  assert.ok(entries.every(file => file.startsWith('iofxmlresults/') && !/^iofxmlresults\/(tests|\.git[^/]*)(\/|$)/.test(file)), 'Install ZIP must contain a single plugin directory and exclude test fixtures');
   const manifest = execFileSync('unzip', ['-p', candidateZip, 'iofxmlresults/iofxmlresults.php'], { encoding: 'utf8' });
   const version = manifest.match(/^ \* Version: (\S+)/m)[1];
   assert.notEqual(version, '1.1.0', 'Candidate must have its own plugin and cache version');
