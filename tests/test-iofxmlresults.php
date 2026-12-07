@@ -178,5 +178,11 @@ $wrong_root = IOFXMLResults_Parser::parse_xml_string( '<CourseData xmlns="http:/
 assert_true( is_wp_error( $wrong_root ), 'CourseData root returns WP_Error' );
 assert_same( 'iofxmlresults_unsupported_root', $wrong_root->get_error_code(), 'Unsupported root error code' );
 
+echo sprintf( "Original v1.1.0 assertions: %d passed, %d failed.\n", $passed, $failed );
+require_once __DIR__ . '/test-checkpoint-baseline.php';
+check_fixed_order_standings( $html );
+check_score_fixture();
+check_radio_fixture();
+
 echo sprintf( "Tests finished: %d passed, %d failed.\n", $passed, $failed );
 exit( $failed > 0 ? 1 : 0 );

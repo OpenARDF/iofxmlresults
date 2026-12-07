@@ -1,3 +1,5 @@
 .DS_Store
 *.xml
 !tests/fixture-results.xml
+!tests/fixtures/score-o.xml
+!tests/fixtures/radio-eno.xml

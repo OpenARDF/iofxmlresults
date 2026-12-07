@@ -22,6 +22,8 @@ Add a small anonymized Score-O example with independently calculated scores, pen
 
 **Checkpoint 1.** A fresh checkout runs the existing suite in CI. Record the expected values in the fixture matrix below and review them before implementing the matching behavior. Keep screenshots of the old display and the Radio-Oracle reference.
 
+The [checkpoint 1 review packet](../tests/baseline/README.md) contains the fixtures, hand-calculated expectations, and desktop and phone captures.
+
 ### 2. Preserve what the file actually says
 
 Write failing parser tests first. Extend the existing parser to retain each runner’s control codes, original sequence, cumulative times, and missing or additional status alongside the data used by the existing tables. Preserve prescribed visits separately from observed punches. An exporter can place additional punches at the end of the XML even when their timestamps put them mid-race. Missing controls can have no timestamp at all. Test both conventions, plus equal timestamps and a first-listed runner with incomplete splits.
