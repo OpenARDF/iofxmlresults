@@ -1,0 +1,201 @@
+const { before, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { chromium } = require('playwright-core');
+
+const root = path.resolve(__dirname, '../..');
+const port = Number(process.env.IOF_TEST_PORT || 9495);
+const base = 'http://127.0.0.1:' + port;
+const pages = new Map();
+let browser, server, temp;
+const password = randomBytes(24).toString('hex');
+
+before(async () => {
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'iof-browser-'));
+  const blueprint = path.join(temp, 'blueprint.json');
+  await fs.writeFile(blueprint, JSON.stringify({ steps: [
+    { step: 'activatePlugin', pluginPath: 'iofxmlresults/iofxmlresults.php' },
+    { step: 'runPHP', code: "<?php define('IOF_BROWSER_FIXTURES', true); require '/wordpress/wp-content/plugins/iofxmlresults/tests/browser/seed.php'; wp_set_password('" + password + "', 1);" }
+  ] }));
+  const pkg = require.resolve('@wp-playground/cli/package.json');
+  server = spawn(process.execPath, [path.join(path.dirname(pkg), 'wp-playground.js'), 'server',
+    '--port=' + port, '--wp=7.1.5', '--php=8.4',
+    '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
+    { stdio: ['ignore', 'inherit', 'inherit'] });
+  const ready = Date.now() + 180000;
+  while (!pages.has('neither')) {
+    if (server.exitCode !== null || Date.now() > ready) throw new Error('WordPress fixtures did not start');
+    try {
+      const response = await fetch(base + '/?rest_route=/wp/v2/pages&per_page=50&_fields=id,slug');
+      if (response.ok) for (const item of await response.json()) pages.set(item.slug, item.id);
+    } catch (error) { if (error.name !== 'TypeError') throw error; }
+    if (!pages.has('neither')) await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (server && server.exitCode === null) {
+    const stopped = once(server, 'exit');
+    server.kill();
+    await stopped;
+  }
+  if (temp) await fs.rm(temp, { recursive: true, force: true });
+});
+
+async function visit(t, slug, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(4500);
+  await page.goto(base + '/?page_id=' + pages.get(slug));
+  return page;
+}
+const region = (page, name) => page.getByRole('region', { name, exact: true });
+const runner = (scope, name) => scope.getByRole('button', { name, exact: true });
+async function detail(scope, name, key = 'Enter') {
+  const button = runner(scope, name);
+  if (key === 'tap') await button.tap(); else await button.press(key);
+  assert.equal(await button.getAttribute('aria-expanded'), 'true');
+  return scope.locator('[id="' + await button.getAttribute('aria-controls') + '"]');
+}
+async function screenshot(page, name) {
+  if (!process.env.IOF_SCREENSHOTS) return;
+  await fs.mkdir(process.env.IOF_SCREENSHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(process.env.IOF_SCREENSHOTS, name + '.png') });
+}
+
+test('fixed course, keyboard expansion, control 7, finish and course ideal', async t => {
+  const page = await visit(t, 'fixed');
+  const view = region(page, 'Test Forest (Nov 2026)');
+  const splits = await detail(view, 'Runner Alpha');
+  assert.match(await splits.innerText(), /5:07/);
+  assert.match(await splits.innerText(), /Finish[\s\S]*4:04/);
+  const comparison = view.locator('.iofxmlresults-course-splits').first();
+  assert.match(await comparison.innerText(), /Runner Beta/);
+  assert.match(await comparison.innerText(), /38:30/);
+  await comparison.getByRole('button', { name: 'Hide cumulative times' }).click();
+  assert.equal(await view.getByRole('button', { name: 'Hide cumulative times' }).count(), 2);
+  await runner(view, 'Runner Alpha').press('Space');
+  assert.equal(await runner(view, 'Runner Alpha').getAttribute('aria-expanded'), 'false');
+  await view.scrollIntoViewIfNeeded();
+  await screenshot(page, 'fixed-desktop');
+});
+
+test('search, clear, original places, independent embeds and XML downloads', async t => {
+  const page = await visit(t, 'both');
+  const [fixed, radio] = await page.getByRole('searchbox', { name: 'Filter results' }).all();
+  assert.ok(fixed && radio, 'each embed exposes its own results filter');
+  const forest = region(page, 'Test Forest (Nov 2026)');
+  await fixed.fill('bEtA');
+  assert.equal(await runner(forest, 'Runner Alpha').count(), 0);
+  assert.match(await runner(forest, 'Runner Beta').locator('xpath=ancestor::tr').innerText(), /\b2\b/);
+  assert.equal(await radio.inputValue(), '');
+  assert.equal(await runner(page, 'Long Runner 1').count(), 1);
+  await fixed.fill('no such runner');
+  assert.equal(await forest.getByText('No matching results.').isVisible(), true);
+  await forest.getByRole('button', { name: 'Clear filter' }).click();
+  assert.equal(await forest.locator('[aria-expanded=false]').count(), 7);
+  const links = await page.getByRole('link', { name: 'Download XML file' }).all();
+  assert.equal(links.length, 2);
+  for (const [i, link] of links.entries()) {
+    const xml = await page.request.get(await link.getAttribute('href'));
+    assert.equal(xml.status(), 200);
+    assert.match(await xml.text(), i ? /Eno 2m practice/ : /Test Forest/);
+  }
+});
+
+test('phone radio routes, class-local places and viewport containment', async t => {
+  const page = await visit(t, 'radio', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const view = page.locator('.iofxmlresults-modern');
+  const first = await detail(view, 'Long Runner 1', 'tap');
+  assert.match(await first.innerText(), /Additional/);
+  const leg = first.getByRole('row').filter({ hasText: '224' }).filter({ hasText: '67' });
+  assert.match(await leg.innerText(), /2:01[\s\S]*\b1\b/);
+  const second = await detail(view, 'Long Runner 2', 'tap');
+  assert.match(await second.innerText(), /Finish[\s\S]*0:15/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await first.scrollIntoViewIfNeeded();
+  await screenshot(page, 'radio-phone');
+});
+
+test('Score-O scores, absent scores, ties and different leg positions', async t => {
+  const page = await visit(t, 'score');
+  for (const [name, time, place] of [['Runner Ash', '1:00', '1'], ['Runner Birch', '1:00', '1'], ['Runner Drift', '1:15', '3']]) {
+    const row = (await detail(page, name)).getByRole('row').filter({ hasText: '31' }).filter({ hasText: '42' });
+    assert.match(await row.first().innerText(), new RegExp(time + '[\\s\\S]*\\b' + place + '\\b'));
+  }
+  assert.match(await runner(page, 'Runner Elm').locator('xpath=ancestor::tr').innerText(), /\b0\b/);
+  assert.match(await runner(page, 'Runner Fern').locator('xpath=ancestor::tr').innerText(), /DNS/);
+  assert.equal(await page.getByText('Ideal time:').count(), 0);
+});
+
+test('warm-cache order selection and a per-class override', async t => {
+  const page = await visit(t, 'orders');
+  for (let read = 0; read < 2; read++) {
+    const embeds = page.locator('.iofxmlresults-modern');
+    assert.equal(await embeds.count(), 2);
+    assert.equal(await embeds.first().locator('.iofxmlresults-course-splits').count(), 1);
+    assert.equal(await embeds.last().locator('.iofxmlresults-course-splits').count(), 0);
+    assert.match(await (await detail(embeds.last(), 'Runner Drift')).innerText(), /31[\s\S]*42[\s\S]*1:15/);
+    await page.reload();
+  }
+  await page.goto(base + '/?page_id=' + pages.get('mixed'));
+  const tables = page.locator('.iofxmlresults-course-splits');
+  assert.equal(await tables.count(), 1);
+  assert.match(await tables.innerText(), /02_Yellow/);
+});
+
+test('all visibility settings and usable server HTML without JavaScript', async t => {
+  const page = await visit(t, 'summary', { javaScriptEnabled: false });
+  assert.equal(await page.getByRole('searchbox').count(), 0);
+  assert.match(await page.locator('.iofxmlresults-modern').innerText(), /Long Runner 1/);
+  assert.equal(await page.getByRole('columnheader', { name: 'Leg time', exact: true }).count(), 0);
+  await page.goto(base + '/?page_id=' + pages.get('splits'));
+  assert.match(await page.locator('.iofxmlresults-modern').innerText(), /Long Runner 1[\s\S]*7:51/);
+  assert.equal(await page.getByRole('columnheader', { name: 'Runtime', exact: true }).count(), 0);
+  await page.goto(base + '/?page_id=' + pages.get('neither'));
+  assert.equal(await page.locator('.iofxmlresults-modern table').count(), 0);
+  await page.goto(base);
+  assert.equal(await page.locator('.iofxmlresults-summary-table').count(), 3);
+  assert.equal(await page.locator('.iofxmlresults-modern').count(), 0);
+});
+
+test('block editor server preview agrees with the published page', async t => {
+  const page = await visit(t, 'fixed');
+  await page.goto(base + '/wp-login.php');
+  await page.locator('#user_login').fill('admin');
+  await page.locator('#user_pass').fill(password);
+  await page.locator('#wp-submit').click();
+  await page.goto(base + '/wp-admin/post.php?post=' + pages.get('fixed') + '&action=edit');
+  // Depending on the registered blocks, WordPress hosts the editor canvas in an iframe.
+  await page.waitForFunction(() => window.wp?.data?.select('core/block-editor')?.getBlocks()?.length > 0);
+  const frame = page.frames().find(f => f.name() === 'editor-canvas') || page.mainFrame();
+  const preview = frame.locator('.iofxmlresults-modern');
+  await preview.waitFor({ timeout: 25000 });
+  assert.match(await preview.innerText(), /Runner Alpha/);
+  assert.match(await preview.innerText(), /38:30/);
+});
+
+test('fixed on a phone and radio on desktop remain readable at narrow widths', async t => {
+  for (const [slug, width, height] of [['fixed', 390, 844], ['radio', 1440, 900]]) {
+    const page = await visit(t, slug, { viewport: { width, height }, isMobile: width === 390, hasTouch: width === 390 });
+    const view = page.locator('.iofxmlresults-modern');
+    await view.getByRole('heading').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await screenshot(page, slug + (width === 390 ? '-phone' : '-desktop'));
+    if (slug === 'fixed') {
+      const comparison = view.locator('.iofxmlresults-splits-wrap').first();
+      assert.ok(await comparison.evaluate(el => el.scrollWidth > el.clientWidth));
+      await detail(view, 'Runner Alpha', 'tap');
+    }
+    await page.setViewportSize({ width: 320, height: 680 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  }
+});
