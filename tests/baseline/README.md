@@ -21,7 +21,7 @@ The synthetic Open Score course awards 10, 20, 30, 40, 5 and 5 points at control
 | Elm | 5 | 10:05 | 10 | 10 | 0 |
 | Fern | DNS | — | — | — | — |
 
-Review the direction and visit numbers as well as the standings. Ash, Birch and Drift travel 31 → 42 on their second, third and fifth legs in **60, 60 and 75 seconds**. Future leg places should be **1, 1 and 3**. Cedar’s **75 seconds** from 42 → 31 earns first in a separate comparison. The current plugin already imports the supplied standings. Its positional split ranks are unsuitable as expected values for this course.
+Ash, Birch and Drift travel 31 → 42 on their second, third and fifth legs in **60, 60 and 75 seconds**. Their places are **1, 1 and 3**. Cedar’s **75 seconds** from 42 → 31 earns first in a separate comparison. The checkpoint 3 tests check those places, the start and finish legs, and the organizer’s exported standings. [Leg-ranking tests](../test-leg-rankings.php)
 
 ## Radio reference
 
@@ -36,6 +36,15 @@ The two files come from the same desktop-published Eno 2m race. The event title,
 The XML has **8 OK and 2 Active** entrants. The published JSON contains **8 results**. The Long winner has **5 points**, runtime **1:31:00**, and additional punches at codes 67 and 76. XML codes 221 and 136 correspond to the published Fox-1 and Beacon. Fox-1 → Fox-2 takes **7:51**, total **19:35**, leg place **1**. The Beacon → Finish leg takes **9 seconds**. Verify that a future reader can distinguish entrants from published finishers and see both additional punches in sequence.
 
 The fixed-order fixture covers SI-Droid input during development. For the later Score-O display check, use Tablet to export one event’s XML, HTML standings, and HTML splits as described in [checkpoint 4](../../docs/results-display-plan.md#4-build-and-review-both-displays-in-wordpress). Keep the hand-calculated Score-O expectations as an independent reference.
+
+### Checkpoint 3 ranking expectations
+
+The parser accepts course order per class in either XML entry point. For example, `parse_file( $path, array( 1 => 'any' ) )` selects competitor-chosen order for the second `ClassResult`. Other classes keep the fixed-order calculation used by existing embeds. Class indexes distinguish classes even when their names repeat. The editor choice and refreshed display belong to checkpoint 4.
+
+- **Repeated prescribed legs.** On the test loop 31 → 42 → 31 → 42, the first 31 → 42 has times of 18, 20 and 30 seconds. The second has 15, 20 and 40 seconds. Rank each visit separately. Runner D leaves from the first 42 and has no comparable finish leg. Runner C misses the first 42, reaches the second 42 at 70 seconds and finishes at 75. C supplies the five-second finish leg in the **78-second** course ideal.
+- **Competitor-chosen order.** Each runner’s `directed_legs` records the preceding and arriving source split indexes, elapsed seconds and place. A null index marks the start or finish. Each distinct pair of endpoints competes within one class, including repeated traversals by a single runner. Cumulative times remain in the source records. The course-wide cumulative ranks and ideal time require a prescribed sequence.
+- **XML-only radio.** Compare each published Eno leg with the runner’s XML route. All durations agree. Radio-Oracle publishes AP places on three arrivals at additional controls (67 twice and 76 once). The XML exporter can also mark invalid or duplicate punches `Additional`. Keep the duration and leave the incoming place empty. A known, timed additional punch can start the next valid leg. For example, the Long winner’s 67 → 224 takes **2:01** and places **first**. [Radio-Oracle XML exporter](https://github.com/OpenARDF/Radio-Oracle/blob/6b1f4c97f7c37be17f96b9fb64467587818519bc/shared/src/commonMain/kotlin/org/openardf/radiooracle/shared/files/IofXmlExports.kt#L561)
+- **Uncertain observations.** A missing control stays in the source records. An untimed punch breaks both adjacent durations. A blank endpoint, a repeated punch at the same code, or two controls with indistinguishable timestamps cannot establish a directed place. A published elapsed time alone cannot establish a finish for a runner still on course. Valid earlier legs can still rank.
 
 ## Visual review
 
