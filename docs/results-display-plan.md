@@ -81,9 +81,11 @@ Mihai suggested letting an editor attach a matching IOF `CourseData` XML file fr
 - **Point-to-point leg speed.** Match the runner’s prescribed leg to the same course and visit in the course file. Divide its published `LegLength` by the runner’s valid split duration. For example, 500 m in 3:00 should display as 10 km/h. Omit speed for a leg with an uncertain match, missing length, or missing or nonpositive duration.
 - **Score-O straight-line distance.** Sum the distances between geographic coordinates from the start through the runner’s observed punch order to the finish. Label the total “Estimated straight-line distance” so readers can distinguish it from GPS distance traveled. Check two different punch orders by hand and show the total only when the sequence and all its coordinates are known.
 
-#### Proposed route diagram for each runner
+#### Investigate a high-scoring Score-O route
 
-Use the same course-file coordinates and the runner’s observed punch order to draw an SVG in the expanded splits. Connect the start, visited controls, and finish with straight lines. Describe the lines as control-to-control connections. Leave a gap where an observed control lacks coordinates. Verify with two runners who visited the same controls in different orders so each diagram can be checked against its own split list.
+Could a single course diagram show which controls to visit, and in what order, to earn the most net points from start to finish? Use the class’s control values, required visits, time limit, and late penalties. Check which inputs the course and results files supply and which the organizer would need to provide. Estimate travel times at a stated pace and test how the suggested route changes when terrain slows a leg.
+
+On small courses, use exhaustive search to establish the best possible score under those assumptions. Compare a heuristic against that score, then measure its runtime on a full-sized course. Include a case where collecting one more control costs more in late penalties than it earns. If the investigation supports a diagram, label it “Suggested high-scoring route” and show its estimated time, net points, and assumed pace.
 
 **Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
 
