@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 4;
+	const DATA_FORMAT = 5;
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
@@ -74,7 +74,7 @@ class IOFXMLResults_Parser {
 
 		foreach ( $xml->ClassResult as $class_result ) {
 			// Class names can repeat. A score or an exporter name does not establish course order.
-			$any_order = 'any' === ( $course_orders[ count( $classes ) ] ?? 'fixed' );
+			$any_order = 'any' === ( $course_orders[ count( $classes ) ] ?? $course_orders['*'] ?? 'fixed' );
 			$classes[] = self::parse_class_result( $class_result, $any_order );
 		}
 
@@ -194,6 +194,7 @@ class IOFXMLResults_Parser {
 				'elapsed_sec'       => $elapsed_sec,
 				'behind_sec'        => $behind_sec,
 				'card'              => $card,
+				'bib'               => trim( (string) $res->BibNumber ),
 				'scores'            => $scores,
 				'splits'            => $splits,
 				'punch_order'       => self::punch_order( $splits ),

@@ -9,13 +9,16 @@
 	var Button = components.Button;
 	var ToggleControl = components.ToggleControl;
 	var Placeholder = components.Placeholder;
-	var ServerSideRender = serverSideRender;
+	var ServerSideRender = serverSideRender.ServerSideRender || serverSideRender.default || serverSideRender;
 
 	blocks.registerBlockType( 'iofxmlresults/results', {
 		title: __( 'IOF XML Results', 'iofxmlresults' ),
 		icon: 'list-view',
 		category: 'widgets',
 		attributes: {
+			layout: { type: 'string', default: 'classic' },
+			courseOrder: { type: 'string', default: 'fixed' },
+			classOrders: { type: 'string', default: '' },
 			attachmentId: {
 				type: 'number',
 				default: 0
@@ -102,6 +105,27 @@
 							}
 						} )
 					),
+					el( components.SelectControl, {
+						label: __( 'Results layout', 'iofxmlresults' ), value: attributes.layout,
+						options: [
+							{ label: __( 'Classic tables', 'iofxmlresults' ), value: 'classic' },
+							{ label: __( 'Searchable results', 'iofxmlresults' ), value: 'modern' }
+						],
+						onChange: function ( layout ) { props.setAttributes( { layout: layout } ); }
+					} ),
+					attributes.layout === 'modern' && el( components.SelectControl, {
+						label: __( 'Course order', 'iofxmlresults' ), value: attributes.courseOrder,
+						options: [
+							{ label: __( 'Fixed order', 'iofxmlresults' ), value: 'fixed' },
+							{ label: __( 'Competitor-selected order', 'iofxmlresults' ), value: 'any' }
+						],
+						onChange: function ( courseOrder ) { props.setAttributes( { courseOrder: courseOrder } ); }
+					} ),
+					attributes.layout === 'modern' && el( components.TextControl, {
+						label: __( 'Class order overrides', 'iofxmlresults' ), value: attributes.classOrders,
+						help: __( 'Number classes in XML order, starting at 1. Example: 2=any, 3=fixed', 'iofxmlresults' ),
+						onChange: function ( classOrders ) { props.setAttributes( { classOrders: classOrders } ); }
+					} ),
 					el( ToggleControl, {
 						label: __( 'Show Results Tables', 'iofxmlresults' ),
 						checked: attributes.showResults,

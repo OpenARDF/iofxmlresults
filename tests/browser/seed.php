@@ -7,8 +7,8 @@ require '/wordpress/wp-load.php';
 require __DIR__ . '/../baseline/seed-wordpress.php';
 $fixed = parse_blocks( get_post_field( 'post_content', get_option( 'page_on_front' ) ) )[0]['attrs']['attachmentId'];
 
-function browser_fixture( $file ) {
-	$upload = wp_upload_bits( $file, null, file_get_contents( __DIR__ . '/../fixtures/' . $file ) );
+function browser_fixture( $file, $xml = null ) {
+	$upload = wp_upload_bits( $file, null, $xml ?? file_get_contents( __DIR__ . '/../fixtures/' . $file ) );
 	if ( $upload['error'] ) {
 		throw new RuntimeException( $upload['error'] );
 	}
@@ -34,3 +34,12 @@ results_page( 'orders', results_block( $score, array( 'courseOrder' => 'fixed' )
 foreach ( array( 'summary' => array( true, false ), 'splits' => array( false, true ), 'neither' => array( false, false ) ) as $slug => $flags ) {
 	results_page( $slug, results_block( $radio, array( 'showResults' => $flags[0], 'showSplits' => $flags[1], 'courseOrder' => 'any' ) ) );
 }
+// Two different entrants with the same long name and different published bibs.
+$names = simplexml_load_file( __DIR__ . '/../fixtures/score-o.xml' );
+foreach ( array( '0042', '0043' ) as $index => $bib ) {
+	$entry = $names->ClassResult->PersonResult[ $index ];
+	$entry->Person->Name->Given = 'Alexandria';
+	$entry->Person->Name->Family = 'Montgomery-Winterbottom del Campo Sørensen';
+	$entry->Result->addChild( 'BibNumber', $bib );
+}
+results_page( 'names', results_block( browser_fixture( 'names.xml', $names->asXML() ), array( 'courseOrder' => 'any' ) ) );

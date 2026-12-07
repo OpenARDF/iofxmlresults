@@ -8,7 +8,7 @@ A WordPress plugin that parses **IOF XML 3.0 `ResultList`** files stored in the 
 - **Gutenberg block & Shortcode**: Embed via the **IOF XML Results** block or `[iofxmlresults]`.
 - **Per-course cumulative time toggle**: Each course's split-times table includes a **Hide cumulative times** / **Show cumulative times** button.
 - **Media Library `.xml` upload support**: Enables `.xml` uploads in the WordPress Media Library.
-- **Database caching & upgrade reset**: Caches parsed results in `<wp-prefix>-iofxmlresults` keyed by `(plugin_version, file_key)` (SHA-256 of `file_location`), and clears all rows when the plugin is upgraded.
+- **Database caching & upgrade reset**: Caches parsed results in `<wp-prefix>-iofxmlresults` keyed by `(plugin_version, file_key)` (the file location and its course-order settings), and clears all rows when the plugin is upgraded.
 
 ## Requirements
 
@@ -30,7 +30,9 @@ A WordPress plugin that parses **IOF XML 3.0 `ResultList`** files stored in the 
 ### 2. Gutenberg Block
 1. Add the **IOF XML Results** block (under **Widgets**).
 2. Click **Select XML File** to pick the uploaded `.xml` file from the Media Library.
-3. Optionally toggle **Show Results Tables** or **Show Split Times Tables** in the block inspector.
+3. Leave **Results layout** on **Classic tables** to keep the original presentation, or choose **Searchable results** for class standings with expandable splits. Existing posts keep their saved display.
+4. For a prescribed course, choose **Fixed order**. Readers can compare two runners at the same numbered control and see the course ideal. For Score-O or radio, choose **Competitor-selected order**. Each runner’s route shows the direction, time and class place of each comparable leg. Published places and points come from the XML. A radio export without points shows the route and time.
+5. Use **Show Results Tables** and **Show Split Times Tables** independently. For a mixed event, specify the exceptions in **Class order overrides**, counting classes from 1 in XML order.
 
 ### 3. Shortcode
 Use `[iofxmlresults id="123"]` or `[iofxmlresults file="https://example.com/wp-content/uploads/2026/11/results-IOFv3.xml"]`.
@@ -41,6 +43,11 @@ Use `[iofxmlresults id="123"]` or `[iofxmlresults file="https://example.com/wp-c
 | `file` | `""` | Media Library URL or path relative to `wp-content/uploads`. |
 | `show_results` | `true` | Set to `false` to hide the summary Results tables. |
 | `show_splits` | `true` | Set to `false` to hide the Split times tables. |
+| `layout` | `classic` | Use `modern` for searchable results. |
+| `course_order` | `fixed` | In the searchable layout, use `any` for competitor-selected order. |
+| `class_orders` | empty | Per-class exceptions such as `2=fixed, 3=any`. |
+
+For example, `[iofxmlresults id="123" layout="modern" course_order="any" class_orders="2=fixed"]` uses competitor-selected order for every class except the second. When WordPress resolves the XML to a Media Library attachment, the results header includes the original file.
 
 ## Database Caching & Upgrades
 

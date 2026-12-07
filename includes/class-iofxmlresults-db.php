@@ -112,17 +112,22 @@ class IOFXMLResults_DB {
 		}
 	}
 
+	/** Classic embeds retain their original key. A new order changes the calculated ranks. */
+	private static function file_key( $location, array $orders ) {
+		return hash( 'sha256', empty( $orders ) ? $location : $location . "\0" . wp_json_encode( $orders ) );
+	}
+
 	/**
 	 * Retrieve cached parsed data for a given plugin version and file location.
 	 *
 	 * @param string $file_location Normalized file path or URL.
 	 * @return array|null Decoded parsed data array, or null if not cached.
 	 */
-	public static function get_cached_data( $file_location ) {
+	public static function get_cached_data( $file_location, array $orders = array() ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
-		$file_key   = hash( 'sha256', (string) $file_location );
+		$file_key   = self::file_key( $file_location, $orders );
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$row = $wpdb->get_row(
@@ -151,11 +156,11 @@ class IOFXMLResults_DB {
 	 * @param array  $parsed_data   Structured parsed results data.
 	 * @return bool
 	 */
-	public static function save_cached_data( $file_location, array $parsed_data ) {
+	public static function save_cached_data( $file_location, array $parsed_data, array $orders = array() ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
-		$file_key   = hash( 'sha256', (string) $file_location );
+		$file_key   = self::file_key( $file_location, $orders );
 		$json       = wp_json_encode( $parsed_data );
 
 		if ( false === $json ) {

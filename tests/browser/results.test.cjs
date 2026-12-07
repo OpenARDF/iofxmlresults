@@ -18,23 +18,34 @@ const password = randomBytes(24).toString('hex');
 before(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'iof-browser-'));
   const blueprint = path.join(temp, 'blueprint.json');
+  // The default CI theme comes with WordPress. A local parent/child pair can
+  // be mounted to run the same reader tasks with a site's own styles.
+  const themes = process.env.IOF_TEST_THEMES;
+  const theme = process.env.IOF_TEST_THEME;
+  const mounts = [];
+  if (themes && theme) {
+    for (const entry of await fs.readdir(themes, { withFileTypes: true })) {
+      if (entry.isDirectory()) mounts.push('--mount=' + path.join(themes, entry.name) + ':/wordpress/wp-content/themes/' + entry.name);
+    }
+  }
   await fs.writeFile(blueprint, JSON.stringify({ steps: [
+    ...(themes && theme ? [{ step: 'activateTheme', themeFolderName: theme }] : []),
     { step: 'activatePlugin', pluginPath: 'iofxmlresults/iofxmlresults.php' },
     { step: 'runPHP', code: "<?php define('IOF_BROWSER_FIXTURES', true); require '/wordpress/wp-content/plugins/iofxmlresults/tests/browser/seed.php'; wp_set_password('" + password + "', 1);" }
   ] }));
   const pkg = require.resolve('@wp-playground/cli/package.json');
   server = spawn(process.execPath, [path.join(path.dirname(pkg), 'wp-playground.js'), 'server',
     '--port=' + port, '--wp=7.1.5', '--php=8.4',
-    '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
+    ...mounts, '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
     { stdio: ['ignore', 'inherit', 'inherit'] });
   const ready = Date.now() + 180000;
-  while (!pages.has('neither')) {
+  while (!pages.has('names')) {
     if (server.exitCode !== null || Date.now() > ready) throw new Error('WordPress fixtures did not start');
     try {
       const response = await fetch(base + '/?rest_route=/wp/v2/pages&per_page=50&_fields=id,slug');
       if (response.ok) for (const item of await response.json()) pages.set(item.slug, item.id);
     } catch (error) { if (error.name !== 'TypeError') throw error; }
-    if (!pages.has('neither')) await new Promise(resolve => setTimeout(resolve, 500));
+    if (!pages.has('names')) await new Promise(resolve => setTimeout(resolve, 500));
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
 });
@@ -65,8 +76,11 @@ async function detail(scope, name, key = 'Enter') {
   assert.equal(await button.getAttribute('aria-expanded'), 'true');
   return scope.locator('[id="' + await button.getAttribute('aria-controls') + '"]');
 }
-async function screenshot(page, name) {
+async function screenshot(page, name, anchor) {
   if (!process.env.IOF_SCREENSHOTS) return;
+  await page.evaluate(() => document.fonts.ready);
+  await anchor.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await page.waitForTimeout(500); // Allow Chrome to rasterize newly scrolled tables.
   await fs.mkdir(process.env.IOF_SCREENSHOTS, { recursive: true });
   await page.screenshot({ path: path.join(process.env.IOF_SCREENSHOTS, name + '.png') });
 }
@@ -75,7 +89,12 @@ test('fixed course, keyboard expansion, control 7, finish and course ideal', asy
   const page = await visit(t, 'fixed');
   const view = region(page, 'Test Forest (Nov 2026)');
   const splits = await detail(view, 'Runner Alpha');
-  assert.match(await splits.innerText(), /5:07/);
+  const toSeven = scope => scope.getByRole('row').filter({ has: page.getByRole('cell', { name: '7 (36)', exact: true }) }).first();
+  assert.deepEqual((await toSeven(splits).getByRole('cell').allTextContents()).slice(3), ['5:07', '23:59', '2']);
+  const beta = await detail(view, 'Runner Beta');
+  assert.deepEqual((await toSeven(beta).getByRole('cell').allTextContents()).slice(3), ['4:42', '45:23', '1']);
+  assert.ok(await runner(view, 'Runner Beta').evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'));
+  await runner(view, 'Runner Beta').press('Space');
   assert.match(await splits.innerText(), /Finish[\s\S]*4:04/);
   const comparison = view.locator('.iofxmlresults-course-splits').first();
   assert.match(await comparison.innerText(), /Runner Beta/);
@@ -84,8 +103,7 @@ test('fixed course, keyboard expansion, control 7, finish and course ideal', asy
   assert.equal(await view.getByRole('button', { name: 'Hide cumulative times' }).count(), 2);
   await runner(view, 'Runner Alpha').press('Space');
   assert.equal(await runner(view, 'Runner Alpha').getAttribute('aria-expanded'), 'false');
-  await view.scrollIntoViewIfNeeded();
-  await screenshot(page, 'fixed-desktop');
+  await screenshot(page, 'fixed-desktop', view.locator('.iof-event-header'));
 });
 
 test('search, clear, original places, independent embeds and XML downloads', async t => {
@@ -121,8 +139,7 @@ test('phone radio routes, class-local places and viewport containment', async t 
   const second = await detail(view, 'Long Runner 2', 'tap');
   assert.match(await second.innerText(), /Finish[\s\S]*0:15/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-  await first.scrollIntoViewIfNeeded();
-  await screenshot(page, 'radio-phone');
+  await screenshot(page, 'radio-phone', runner(view, 'Long Runner 1'));
 });
 
 test('Score-O scores, absent scores, ties and different leg positions', async t => {
@@ -131,7 +148,9 @@ test('Score-O scores, absent scores, ties and different leg positions', async t 
     const row = (await detail(page, name)).getByRole('row').filter({ hasText: '31' }).filter({ hasText: '42' });
     assert.match(await row.first().innerText(), new RegExp(time + '[\\s\\S]*\\b' + place + '\\b'));
   }
-  assert.match(await runner(page, 'Runner Elm').locator('xpath=ancestor::tr').innerText(), /\b0\b/);
+  const standing = name => runner(page, name).locator('xpath=ancestor::tr');
+  assert.deepEqual(await standing('Runner Elm').locator('.iof-score').allTextContents(), ['Gross 10', 'Penalty 10', 'Net 0']);
+  assert.equal(await standing('Runner Fern').locator('td[data-label="Points"]').textContent(), '–');
   assert.match(await runner(page, 'Runner Fern').locator('xpath=ancestor::tr').innerText(), /DNS/);
   assert.equal(await page.getByText('Ideal time:').count(), 0);
 });
@@ -154,7 +173,7 @@ test('warm-cache order selection and a per-class override', async t => {
 
 test('all visibility settings and usable server HTML without JavaScript', async t => {
   const page = await visit(t, 'summary', { javaScriptEnabled: false });
-  assert.equal(await page.getByRole('searchbox').count(), 0);
+  assert.equal(await page.locator('.iofxmlresults-modern').getByRole('searchbox').count(), 0);
   assert.match(await page.locator('.iofxmlresults-modern').innerText(), /Long Runner 1/);
   assert.equal(await page.getByRole('columnheader', { name: 'Leg time', exact: true }).count(), 0);
   await page.goto(base + '/?page_id=' + pages.get('splits'));
@@ -174,13 +193,22 @@ test('block editor server preview agrees with the published page', async t => {
   await page.locator('#user_pass').fill(password);
   await page.locator('#wp-submit').click();
   await page.goto(base + '/wp-admin/post.php?post=' + pages.get('fixed') + '&action=edit');
-  // Depending on the registered blocks, WordPress hosts the editor canvas in an iframe.
-  await page.waitForFunction(() => window.wp?.data?.select('core/block-editor')?.getBlocks()?.length > 0);
-  const frame = page.frames().find(f => f.name() === 'editor-canvas') || page.mainFrame();
-  const preview = frame.locator('.iofxmlresults-modern');
+  const preview = page.frameLocator('iframe[name="editor-canvas"]').locator('.iofxmlresults-modern');
   await preview.waitFor({ timeout: 25000 });
   assert.match(await preview.innerText(), /Runner Alpha/);
   assert.match(await preview.innerText(), /38:30/);
+  // Open the block inspector just as an editor would, then exercise a server re-render.
+  await page.keyboard.press('Escape');
+  await preview.getByRole('heading').first().click();
+  const layout = page.getByLabel('Results layout');
+  await layout.selectOption('classic');
+  const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+  await canvas.locator('.iofxmlresults-summary-table').first().waitFor();
+  await layout.selectOption('modern');
+  await preview.waitFor();
+  await page.getByLabel('Course order', { exact: true }).selectOption('any');
+  await preview.getByRole('columnheader', { name: 'Punch order' }).first().waitFor();
+  assert.equal(await preview.locator('.iof-comparison').count(), 0);
 });
 
 test('fixed on a phone and radio on desktop remain readable at narrow widths', async t => {
@@ -189,7 +217,7 @@ test('fixed on a phone and radio on desktop remain readable at narrow widths', a
     const view = page.locator('.iofxmlresults-modern');
     await view.getByRole('heading').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-    await screenshot(page, slug + (width === 390 ? '-phone' : '-desktop'));
+    await screenshot(page, slug + (width === 390 ? '-phone' : '-desktop'), view.locator('.iof-event-header'));
     if (slug === 'fixed') {
       const comparison = view.locator('.iofxmlresults-splits-wrap').first();
       assert.ok(await comparison.evaluate(el => el.scrollWidth > el.clientWidth));
@@ -198,4 +226,18 @@ test('fixed on a phone and radio on desktop remain readable at narrow widths', a
     await page.setViewportSize({ width: 320, height: 680 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   }
+});
+
+test('long competitor names, duplicate names and bibs survive a narrow embed', async t => {
+  const page = await visit(t, 'names', { viewport: { width: 320, height: 680 } });
+  const matches = runner(page, 'Alexandria Montgomery-Winterbottom del Campo Sørensen');
+  await matches.first().waitFor();
+  assert.equal(await matches.count(), 2, await page.locator('main').innerText());
+  for (const [index, bib] of ['0042', '0043'].entries()) {
+    const button = matches.nth(index);
+    assert.match(await button.locator('xpath=ancestor::tr').innerText(), new RegExp('Bib ' + bib));
+    await button.press('Enter');
+    assert.match(await page.locator('[id="' + await button.getAttribute('aria-controls') + '"]').innerText(), /Finish/);
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 });
