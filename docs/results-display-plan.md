@@ -72,11 +72,20 @@ On staging, install v1.1.0, create a shortcode page and a block page, and warm t
 
 **Release checkpoint.** Require the parser, ranking, WordPress integration, browser, and visual regression checks to pass for both course types. Retain the reviewed screenshots, fixture expectations, and upgrade/rollback results with the release. Review intentional visual differences individually before updating snapshots.
 
+## Proposed ideal-time methods for prescribed courses
+
+Support two course benchmarks for runners who share a prescribed route. Label each displayed time with the method that produced it.
+
+- **Result-based ideal time.** Add the fastest valid split recorded for each prescribed leg, including the finish leg. A large field gives each leg more chances to have a fast, clean run. In a small field, even the fastest recorded split on a leg can include a mistake, so the sum tends to overstate the time an elite runner could achieve.
+- **Estimated elite ideal time.** For each leg, use its length and an estimate of how fast an elite runner could cover it, then add the estimated leg times through the finish. This gives a small field a benchmark independent of who raced. Producing a credible estimate takes work and requires detailed knowledge of the map, likely routes, and elevation changes.
+
+Verify both methods on the same small-field fixture with hand-calculated totals. Include a case where only results are available and one where both benchmarks can be displayed under their own labels.
+
 ## Regression fixture matrix
 
 | Fixture | Acceptance examples |
 | --- | --- |
-| Existing White, Yellow, and Orange courses | White ideal time **38:30**, fastest finish leg **1:24**, and the additional punch at **24:01**. Yellow retains its tied first split and all 11 controls. Orange retains MP and DNF, including an unavailable finish leg. |
+| Existing White, Yellow, and Orange courses | White result-based ideal time **38:30**, fastest finish leg **1:24**, and the additional punch at **24:01**. Yellow retains its tied first split and all 11 controls. Orange retains MP and DNF, including an unavailable finish leg. |
 | Repeated or incomplete prescribed visits | Two visits to the same code have separate columns. A runner missing a visit cannot shift another runner’s headings. Exercise DNS, DSQ, OT, a missing finish, and a time over 60 minutes. |
 | Any-order routes with direction and ties | Within a class, three valid 31 → 42 legs of 60, 60, and 75 seconds rank **1, 1, 3**, including a runner who did it fifth. A 42 → 31 leg ranks separately. A second class has its own ranks. |
 | Score-O standings | The supplied winner can have a slower runtime. Preserve penalties already reflected in the official score, genuine zero scores, exported ties, and omitted scores. |
