@@ -39,13 +39,13 @@ before(async () => {
     ...mounts, '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
     { stdio: ['ignore', 'inherit', 'inherit'] });
   const ready = Date.now() + 180000;
-  while (!pages.has('names')) {
+  while (!pages.has('other-score')) {
     if (server.exitCode !== null || Date.now() > ready) throw new Error('WordPress fixtures did not start');
     try {
       const response = await fetch(base + '/?rest_route=/wp/v2/pages&per_page=50&_fields=id,slug');
       if (response.ok) for (const item of await response.json()) pages.set(item.slug, item.id);
     } catch (error) { if (error.name !== 'TypeError') throw error; }
-    if (!pages.has('names')) await new Promise(resolve => setTimeout(resolve, 500));
+    if (!pages.has('other-score')) await new Promise(resolve => setTimeout(resolve, 500));
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
 });
@@ -240,4 +240,39 @@ test('long competitor names, duplicate names and bibs survive a narrow embed', a
     assert.match(await page.locator('[id="' + await button.getAttribute('aria-controls') + '"]').innerText(), /Finish/);
   }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+});
+
+test('SI-Droid tablet standings and every split agree with its two native HTML reports', async t => {
+  const page = await visit(t, 'tablet-score');
+  const folder = path.join(root, 'tests/fixtures/si-droid-score');
+  const reports = await Promise.all(['standings.html', 'splits.html'].map(file => fs.readFile(path.join(folder, file), 'utf8')));
+  const results = await page.evaluate(([standings, splits]) => {
+    const parse = html => new DOMParser().parseFromString(html, 'text/html');
+    const summary = parse(standings);
+    return Array.from(parse(splits).querySelectorAll('tr.rr1a'), row => {
+      const name = row.querySelector('.name').textContent;
+      const official = Array.from(summary.querySelectorAll('td.name')).find(td => td.textContent === name).parentElement;
+      const times = row.nextElementSibling;
+      const texts = (scope, selector) => Array.from(scope.querySelectorAll(selector), el => el.textContent.trim());
+      return {
+        name, place: official.querySelector('.pos').textContent, points: parseInt(official.querySelector('.time').textContent, 10),
+        runtime: official.querySelector('.loss').textContent.replace(/[()]/g, '').replace(/^0(?=\d:)/, ''),
+        controls: texts(row, 'td.c_tt'), totals: texts(times, 'td.c_ct'), legs: texts(times, 'td.c_cs')
+      };
+    });
+  }, reports);
+  assert.deepEqual(results.map(r => [r.name, r.place, r.points]), [['ReviewA', '1', 60], ['ReviewB', '2', 50]]);
+  for (const expected of results) {
+    const row = runner(page, expected.name).locator('xpath=ancestor::tr');
+    assert.equal(await row.locator('[data-label="Place"]').textContent(), expected.place);
+    assert.equal(await row.locator('[data-label="Runtime"]').textContent(), expected.runtime);
+    assert.ok((await row.locator('.iof-score').allTextContents()).includes('Net ' + expected.points), expected.name + ' points after the penalty');
+    const legs = (await detail(page, expected.name)).locator('.iof-leg-table tbody');
+    assert.deepEqual(await legs.locator('[data-label="Control"]').allTextContents(), expected.controls);
+    assert.deepEqual(await legs.locator('[data-label="Total"]').allTextContents(), expected.totals);
+    assert.deepEqual(await legs.locator('[data-label="Leg time"]').allTextContents(), expected.legs);
+  }
+  await page.goto(base + '/?page_id=' + pages.get('other-score'));
+  const other = runner(page, 'ReviewB').locator('xpath=ancestor::tr');
+  assert.deepEqual(await other.locator('.iof-score').allTextContents(), ['Score 60', 'Penalty 10']);
 });
