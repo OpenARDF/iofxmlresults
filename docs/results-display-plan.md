@@ -56,23 +56,23 @@ The parser now supports both course orders. The Score-O fixture gives places **1
 
 Start with failing browser tests for searching, clearing a filter, opening splits by keyboard or tap, and showing an empty search result. Check that filtering preserves the original places and that clearing it restores every competitor. Reuse one server-side rendering path for the block and shortcode. Scope styles, IDs, and event handlers to each embed. Preserve meaningful output with JavaScript disabled. Honor all four combinations of the existing results and splits switches, including splits-only pages. Keep the per-course cumulative toggle in the comparison table.
 
+Mihai modeled the original tables on SI-Droid and welcomes a clearer layout. He favors tap-to-expand splits for Score-O. For prescribed courses, judge a redesign by how easily readers can scan down one control column. Try the control 7 comparison with cumulative times visible and hidden before choosing the default.
+
 Place a “Download XML file” link in the event header above the results when the original results XML has a public attachment URL. Test it on an XML-only embed and on a page with two events so each link opens its own source file.
 
 Exercise the class order setting with two embeds of the same XML attachment. Select fixed order in one and competitor-selected order in the other, then reload both with a warm cache. Each should display the leg places for its selected order.
 
 Review a fixed-order page and a radio page side by side on desktop and at phone width. On the fixed-order page, try finding the winner, comparing two runners at control 7, and following one runner through the finish. On the radio page, find a competitor and compare a leg run in different visit positions. Check long names, visible focus, readable headings, contrast, zoom, and horizontal scrolling confined to the wide comparison table. Save reviewed screenshots for both pages. Repeat the visual check on Charles’s WordPress theme to see where the plugin needs its own styles. The BOK development site is available for comparison if access is arranged.
 
-**Checkpoint 4.** Both sets of reader tasks succeed with keyboard and touch. Two embeds on one page behave independently. Existing posts render without resaving, and the WordPress editor preview agrees with the published page. Review the two designs before promoting the refreshed layout.
+**SI-Droid Score-O verification on Tablet.** The checkpoint 4 comparison used SI-Droid Event on Tablet to export one event with different punch orders and a late penalty. Its XML supplies gross points as `Score` and a positive `Penalty`. Use the saved standings and splits HTML to check each runner’s net points, place, punch order, and times when the display changes. [Tablet comparison and fixtures](https://github.com/OpenARDF/iofxmlresults/blob/0a00adc86eeae4264638ac8ba601e8849691e065/tests/browser/README.md#si-droid-tablet-comparison)
 
-**SI-Droid Score-O verification on Tablet.** When the Score-O display is ready, use SI-Droid Event on Tablet to create a small event with two runners who visit the controls in different orders. Give one a late penalty. Save the IOF 3.0 results XML and both HTML reports (standings and splits) from that same event. Load the XML into WordPress and compare each runner’s points after penalties, published place, punch order, and split times against the HTML. Record which score fields SI-Droid exports and whether the published points already include the penalty.
+**Checkpoint 4.** Both sets of reader tasks succeed with keyboard and touch. Two embeds on one page behave independently. Existing posts render without resaving, and the WordPress editor preview agrees with the published page. Review the two designs before promoting the refreshed layout.
 
 ### 5. Add optional Radio-Oracle data and assets
 
 Ship the XML-only path independently. In a separate increment, allow an editor to select a matching Radio-Oracle `public-results.json` attachment. Test it as a complete published results list for its event, including its categories, counts, labels, split places, points, and awards. This avoids a fragile row-by-row merge when entrants have no bib or share a name. For an unrelated, malformed, or incompatible companion, show the editor the problem and retain the usable XML view.
 
 Link printable HTML, PDF, CSV, or course diagrams when matching published artifacts are supplied. Treat generating new reports from XML as a separate feature. Test absent files, a corrected upload, and replacing or removing the companion. Cache the inputs and parser version in a way that prevents an old result set from being served for corrected files. [Radio-Oracle desktop race page and exports](https://github.com/OpenARDF/Radio-Oracle/blob/6b1f4c97f7c37be17f96b9fb64467587818519bc/desktopApp/src/main/kotlin/org/openardf/radiooracle/desktop/DesktopPublicResultSiteExports.kt#L470)
-
-**Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
 
 #### Proposed distance metrics from an optional IOF course file
 
@@ -81,9 +81,17 @@ Mihai suggested letting an editor attach a matching IOF `CourseData` XML file fr
 - **Point-to-point leg speed.** Match the runner’s prescribed leg to the same course and visit in the course file. Divide its published `LegLength` by the runner’s valid split duration. For example, 500 m in 3:00 should display as 10 km/h. Omit speed for a leg with an uncertain match, missing length, or missing or nonpositive duration.
 - **Score-O straight-line distance.** Sum the distances between geographic coordinates from the start through the runner’s observed punch order to the finish. Label the total “Estimated straight-line distance” so readers can distinguish it from GPS distance traveled. Check two different punch orders by hand and show the total only when the sequence and all its coordinates are known.
 
+#### Proposed route diagram for each runner
+
+Use the same course-file coordinates and the runner’s observed punch order to draw an SVG in the expanded splits. Connect the start, visited controls, and finish with straight lines. Describe the lines as control-to-control connections. Leave a gap where an observed control lacks coordinates. Verify with two runners who visited the same controls in different orders so each diagram can be checked against its own split list.
+
+**Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
+
 ### 6. Rehearse upgrade and rollback
 
 On staging, install v1.1.0, create a shortcode page and a block page, and warm the cache. Upgrade using the candidate plugin ZIP. Exercise old pages, new fixed-order and any-order embeds, Media Library selection by ID and uploads URL, and editor previews. Cover the documented WordPress 5.8 minimum and a current WordPress version on compatible PHP versions. Try a classic theme and a block theme, and run the core interactions in Chromium, Firefox, and WebKit. Compare cold and warm results, replace a file at the same path, then restore the previous version and reopen the original pages. Include a larger event to measure page load and search responsiveness against the captured baseline.
+
+The plugin caches parsed results in the WordPress database and renders the HTML when a post is viewed. A plugin version change clears the parsed cache. Renderer changes reach older posts on the next plugin render, even on a cache hit. During the upgrade rehearsal, revisit an existing block and shortcode that omit the layout setting. Confirm that each still uses the classic display, both on the first load after upgrade and after the cache has warmed.
 
 **Release checkpoint.** Require the parser, ranking, WordPress integration, browser, and visual regression checks to pass for both course types. Retain the reviewed screenshots, fixture expectations, and upgrade/rollback results with the release. Review intentional visual differences individually before updating snapshots.
 
