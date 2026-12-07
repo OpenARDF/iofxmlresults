@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Install WordPress Playground and Chromium
@@ -41,7 +41,7 @@ jobs:
         run: |
           NODE_PATH="$RUNNER_TEMP/iof-browser/node_modules" IOF_SCREENSHOTS="$RUNNER_TEMP/iof-screenshots" \
             node --test tests/browser/results.test.cjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: success()
         with:
           name: results-desktop-and-phone
