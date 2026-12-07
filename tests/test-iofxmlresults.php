@@ -195,6 +195,7 @@ check_fixed_leg_rankings();
 check_score_leg_rankings();
 check_radio_leg_rankings();
 check_uncertain_leg_rankings();
+check_in_progress_finish();
 
 echo sprintf( "Tests finished: %d passed, %d failed.\n", $passed, $failed );
 exit( $failed > 0 ? 1 : 0 );

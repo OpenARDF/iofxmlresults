@@ -30,6 +30,20 @@ function ranking_test_event( $classes, array $orders = array() ) {
 	);
 }
 
+function check_in_progress_finish() {
+	$course = ranking_test_class( 'Live results', array(
+		'On course' => array( 'Active', 11, array( array( '31', 10 ) ) ),
+		'Retired'   => array( 'DidNotFinish', 12, array( array( '31', 10 ) ) ),
+		'Finisher'  => array( 'OK', 40, array( array( '31', 10 ) ) ),
+	) );
+	$any = ranking_test_event( $course, array( 'any' ) )['classes'][0]['runners'];
+	assert_same( array( 1, 1, 2 ), array_map( 'count', array_map( 'ranked_route', $any ) ), 'A running or retired result can supply a split and elapsed time without a finish' );
+	assert_same( array( '31', 'Finish', 30, 1 ), ranked_route( $any[2] )[1] ?? null, 'A live time cannot displace an observed finish on the same leg' );
+	$fixed = ranking_test_event( $course )['classes'][0];
+	assert_same( array( 30, 40 ), array( $fixed['ideal_finish_leg'], $fixed['ideal_total'] ), 'Fixed-order ideal also requires a finish' );
+	assert_same( 11, $fixed['runners'][0]['time_sec'], 'Preserve the reported elapsed time on a live result' );
+}
+
 function check_fixed_leg_rankings() {
 	$loop = ranking_test_class( 'Loop', array(
 		'A' => array( 'OK', 110, array( array( '31', 10 ), array( '42', 30 ), array( '31', 60 ), array( '42', 100 ) ) ),

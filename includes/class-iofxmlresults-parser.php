@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 3;
+	const DATA_FORMAT = 4;
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
@@ -126,17 +126,18 @@ class IOFXMLResults_Parser {
 			$start_ts  = isset( $res->StartTime ) ? strtotime( (string) $res->StartTime ) : false;
 			$finish_ts = isset( $res->FinishTime ) ? strtotime( (string) $res->FinishTime ) : false;
 
-			// If Time is omitted (e.g., MP with StartTime & FinishTime), compute elapsed seconds for the Finish cell in splits.
 			$elapsed_sec = null === $time_sec ? null : (int) $time_sec;
 			if ( null === $elapsed_sec && false !== $start_ts && false !== $finish_ts && $finish_ts >= $start_ts ) {
 				$elapsed_sec = $finish_ts - $start_ts;
 			}
-			$finish_cum = $elapsed_sec;
-			if ( $any_order ) {
-				// Live snapshots and withdrawals can report elapsed time while the
-				// finish is unknown. A recorded finish or a finished status supplies it.
-				$finished = false !== $finish_ts || in_array( $status, array( 'OK', 'Finished', 'OverTime' ), true );
-				$finish_cum = $finished ? ( $time_sec ?? $elapsed_sec ) : null;
+			// Live and retired runners can have a published elapsed time without finishing.
+			// Fixed-order tables also show classified runtimes for MP, DSQ and unofficial
+			// runners. Their finish leg still requires the final prescribed visit.
+			$finished = false !== $finish_ts || in_array( $status, array( 'OK', 'Finished', 'OverTime' ), true );
+			$fixed_result_time = ! $any_order && in_array( $status, array( 'MissingPunch', 'Disqualified', 'NotCompeting' ), true );
+			$finish_cum = null;
+			if ( $finished || $fixed_result_time ) {
+				$finish_cum = $any_order ? ( $time_sec ?? $elapsed_sec ) : $elapsed_sec;
 			}
 
 			// Score types are exporter-defined and may repeat. Preserve their text
