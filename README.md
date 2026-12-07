@@ -31,7 +31,7 @@ A WordPress plugin that parses **IOF XML 3.0 `ResultList`** files stored in the 
 1. Add the **IOF XML Results** block (under **Widgets**).
 2. Click **Select XML File** to pick the uploaded `.xml` file from the Media Library.
 3. Leave **Results layout** on **Classic tables** to keep the original presentation, or choose **Searchable results** for class standings with expandable splits. Existing posts keep their saved display.
-4. For a prescribed course, choose **Fixed order**. Readers can compare two runners at the same numbered control and see the course ideal. For Score-O or radio, choose **Competitor-selected order**. Each runner’s route shows the direction, time and class place of each comparable leg. Published places and points come from the XML. A radio export without points shows the route and time.
+4. For a prescribed course, choose **Fixed order**. Readers can compare two runners at the same numbered control and see the course ideal. For Score-O or radio, choose **Competitor-selected order**. Each runner’s route shows the direction, time and class place of each comparable leg. Published places and points come from the XML. For SI-Droid’s verified Score/Penalty pair, the points column also shows the net used in its native standings. A radio export without points shows the route and time.
 5. Use **Show Results Tables** and **Show Split Times Tables** independently. For a mixed event, specify the exceptions in **Class order overrides**, counting classes from 1 in XML order.
 
 ### 3. Shortcode

@@ -1,6 +1,6 @@
 # Checkpoint 4 display review
 
-These captures show a disposable WordPress 7.1.5 installation running PHP 8.4 with the official Twenty Sixteen 3.9 parent theme and openardf.org’s public child-theme stylesheet, font rules and Additional CSS. The sidebar and site content are Playground fixtures. The same nine tests also run on Twenty Twenty-Five. Phone captures use a 390 × 844 touch viewport, and desktop captures use 1440 × 900. The tests also check a 320-pixel viewport.
+These captures show a disposable WordPress 7.1.5 installation running PHP 8.4 with the official Twenty Sixteen 3.9 parent theme and openardf.org’s public child-theme stylesheet, font rules and Additional CSS. The sidebar and site content are Playground fixtures. The same ten tests also run on Twenty Twenty-Five. Phone captures use a 390 × 844 touch viewport, and desktop captures use 1440 × 900. The tests also check a 320-pixel viewport.
 
 | Event | Desktop | Phone |
 | --- | --- | --- |
@@ -14,6 +14,17 @@ These captures show a disposable WordPress 7.1.5 installation running PHP 8.4 wi
 - Expand the Long winner by keyboard or tap. Follow both additional punches and the 67 → 224 leg in 2:01, place 1. In Score-O, Ash and Birch’s 31 → 42 takes 1:00 and ties for first. Drift takes 1:15 and places third despite reaching the leg at a different visit.
 - The same attachment can use different course orders on one page, including warm-cache reads and per-class overrides. Zero points, an omitted score, repeated names, leading-zero bibs and long names remain distinguishable.
 - The editor can switch layouts and course order and see the server-rendered result. With JavaScript disabled, all selected standings and splits are readable. Existing embeds retain the [checkpoint 1 display](../baseline/README.md).
+
+## SI-Droid tablet comparison
+
+SI-Droid Event 1.17.1 on a Samsung SM-T220 produced these three reports from one synthetic event in a temporary Android profile. The course awards 10, 20 and 30 points for controls 31, 42 and 53. The time limit is ten minutes, with five points deducted per started minute late. [IOF XML](../fixtures/si-droid-score/results.xml) · [Native standings](../fixtures/si-droid-score/standings.html) · [Native splits](../fixtures/si-droid-score/splits.html)
+
+| Runner | Observed route | Runtime | XML Score | XML Penalty | Native and WordPress points | Place |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| ReviewA | 31 → 42 → 53 | 9:00 | 60 | 0 | 60 | 1 |
+| ReviewB | 53 → 31 → 42 | 11:01 | 60 | 10 | 50 | 2 |
+
+The XML supplies gross points as `Score` and a positive deduction as `Penalty`. The two native HTML reports display points after that deduction. WordPress displays the matching net alongside both source values when SI-Droid supplies this pair of nonnegative integers and the deduction is within the score. Other score conventions retain their exported fields. The browser test compares each official place, runtime and net with the standings HTML and every control, leg time and cumulative time through the finish with the splits HTML. It also checks that another exporter's identically named fields retain their original meaning. The saved reports use normalized line endings and trailing whitespace.
 
 ## Run the browser suite
 

@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 5;
+	const DATA_FORMAT = 6;
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
@@ -80,6 +80,7 @@ class IOFXMLResults_Parser {
 
 		return array(
 			'data_format' => self::DATA_FORMAT,
+			'creator'     => trim( (string) $xml['creator'] ),
 			'event_name'  => $event_name,
 			'event_date'  => $event_date,
 			'classes'     => $classes,

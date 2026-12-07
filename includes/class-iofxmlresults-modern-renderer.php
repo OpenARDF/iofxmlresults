@@ -18,6 +18,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		$classes = $data['classes'];
 		$count   = array_sum( array_map( 'count', array_column( $classes, 'runners' ) ) );
 		$title   = $data['event_name'];
+		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
 		ob_start();
 		?>
 		<section class="iofxmlresults-modern alignwide" aria-label="<?php echo esc_attr( $title ); ?>">
@@ -44,7 +45,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				</div>
 				<p class="iof-empty" role="status" hidden><?php esc_html_e( 'No matching results.', 'iofxmlresults' ); ?></p>
 				<?php foreach ( $classes as $class ) : ?>
-					<?php self::category( $class, $args ); ?>
+					<?php self::category( $class, $args, $si_droid ); ?>
 				<?php endforeach; ?>
 			</div>
 		</section>
@@ -52,9 +53,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		return ob_get_clean();
 	}
 
-	private static function category( array $class, array $args ) {
+	private static function category( array $class, array $args, $si_droid ) {
 		$fixed = 'fixed' === $class['course_order'];
-		// Score types are exporter-defined. Show every supplied type without combining or recalculating them.
+		// A points column is meaningful only if this class has published score values.
 		$has_scores = (bool) array_filter( array_column( $class['runners'], 'scores' ) );
 		$columns = $args['show_results'] ? array( __( 'Place', 'iofxmlresults' ) ) : array();
 		$columns[] = __( 'Competitor', 'iofxmlresults' );
@@ -103,7 +104,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 								if ( ! $runner['scores'] ) {
 									echo '–';
 								}
-								foreach ( $runner['scores'] as $score ) {
+								foreach ( self::display_scores( $runner['scores'], $si_droid ) as $score ) {
 									$label = null === $score['type'] ? $score['value'] : $score['type'] . ' ' . $score['value'];
 									echo '<span class="iof-score">' . esc_html( $label ) . '</span>';
 								}
@@ -132,6 +133,28 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			<?php endif; ?>
 		</section>
 		<?php
+	}
+
+	/**
+	 * SI-Droid's native standings subtract Penalty from Score. Keep both source
+	 * fields. Other exporters can use the same labels with different meanings.
+	 */
+	private static function display_scores( array $scores, $si_droid ) {
+		if ( ! $si_droid || 2 !== count( $scores ) ) {
+			return $scores;
+		}
+		$values = array_column( $scores, 'value', 'type' );
+		if ( ! isset( $values['Score'], $values['Penalty'] ) ) {
+			return $scores;
+		}
+		$options = array( 'options' => array( 'min_range' => 0 ) );
+		$gross   = filter_var( $values['Score'], FILTER_VALIDATE_INT, $options );
+		$penalty = filter_var( $values['Penalty'], FILTER_VALIDATE_INT, $options );
+		// Outside the verified scoring convention, leave the original fields visible.
+		if ( false !== $gross && false !== $penalty && $penalty <= $gross ) {
+			array_unshift( $scores, array( 'type' => __( 'Net', 'iofxmlresults' ), 'value' => $gross - $penalty ) );
+		}
+		return $scores;
 	}
 
 	private static function cell( $label, $value ) {
