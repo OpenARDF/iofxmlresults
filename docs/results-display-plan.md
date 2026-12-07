@@ -74,18 +74,18 @@ Link printable HTML, PDF, CSV, or course diagrams when matching published artifa
 
 **Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
 
-### 6. Rehearse upgrade and rollback
-
-On staging, install v1.1.0, create a shortcode page and a block page, and warm the cache. Upgrade using the candidate plugin ZIP. Exercise old pages, new fixed-order and any-order embeds, Media Library selection by ID and uploads URL, and editor previews. Cover the documented WordPress 5.8 minimum and a current WordPress version on compatible PHP versions. Try a classic theme and a block theme, and run the core interactions in Chromium, Firefox, and WebKit. Compare cold and warm results, replace a file at the same path, then restore the previous version and reopen the original pages. Include a larger event to measure page load and search responsiveness against the captured baseline.
-
-**Release checkpoint.** Require the parser, ranking, WordPress integration, browser, and visual regression checks to pass for both course types. Retain the reviewed screenshots, fixture expectations, and upgrade/rollback results with the release. Review intentional visual differences individually before updating snapshots.
-
-## Proposed distance metrics from an optional IOF course file
+#### Proposed distance metrics from an optional IOF course file
 
 Mihai suggested letting an editor attach a matching IOF `CourseData` XML file from the Media Library alongside the results. The file can supply leg lengths and control coordinates independently of the Radio-Oracle JSON. [IOF 3.0 schema](https://github.com/international-orienteering-federation/datastandard-v3/blob/master/IOF.xsd)
 
 - **Point-to-point leg speed.** Match the runner’s prescribed leg to the same course and visit in the course file. Divide its published `LegLength` by the runner’s valid split duration. For example, 500 m in 3:00 should display as 10 km/h. Omit speed for a leg with an uncertain match, missing length, or missing or nonpositive duration.
 - **Score-O straight-line distance.** Sum the distances between geographic coordinates from the start through the runner’s observed punch order to the finish. Label the total “Estimated straight-line distance” so readers can distinguish it from GPS distance traveled. Check two different punch orders by hand and show the total only when the sequence and all its coordinates are known.
+
+### 6. Rehearse upgrade and rollback
+
+On staging, install v1.1.0, create a shortcode page and a block page, and warm the cache. Upgrade using the candidate plugin ZIP. Exercise old pages, new fixed-order and any-order embeds, Media Library selection by ID and uploads URL, and editor previews. Cover the documented WordPress 5.8 minimum and a current WordPress version on compatible PHP versions. Try a classic theme and a block theme, and run the core interactions in Chromium, Firefox, and WebKit. Compare cold and warm results, replace a file at the same path, then restore the previous version and reopen the original pages. Include a larger event to measure page load and search responsiveness against the captured baseline.
+
+**Release checkpoint.** Require the parser, ranking, WordPress integration, browser, and visual regression checks to pass for both course types. Retain the reviewed screenshots, fixture expectations, and upgrade/rollback results with the release. Review intentional visual differences individually before updating snapshots.
 
 ## Regression fixture matrix
 
