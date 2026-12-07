@@ -190,5 +190,11 @@ check_parser_observations( $data );
 check_parser_scores();
 check_parser_cache( $data );
 
+require_once __DIR__ . '/test-leg-rankings.php';
+check_fixed_leg_rankings();
+check_score_leg_rankings();
+check_radio_leg_rankings();
+check_uncertain_leg_rankings();
+
 echo sprintf( "Tests finished: %d passed, %d failed.\n", $passed, $failed );
 exit( $failed > 0 ? 1 : 0 );
