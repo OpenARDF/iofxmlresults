@@ -64,6 +64,9 @@ function check_fixed_leg_rankings() {
 	assert_same( null, $mixed[1]['ideal_total'], 'A selected any-order class has no ideal even if everyone takes the same route' );
 	$partial = ranking_test_class( 'Incomplete', array( 'Only' => array( 'MissingPunch', 90, array( array( '31', 20 ) ) ) ), 4 );
 	assert_same( null, ranking_test_event( $partial )['classes'][0]['ideal_total'], 'A one-control fragment cannot establish an ideal for a declared four-visit course' );
+	$standings_only = ranking_test_class( 'Standings only', array( 'Winner' => array( 'OK', 120, array() ) ) );
+	$class = ranking_test_event( $standings_only )['classes'][0];
+	assert_same( array( null, null ), array( $class['ideal_total'], $class['runners'][0]['finish_leg_rank'] ?? null ), 'Standings without a prescribed visit sequence supply no ideal or comparable finish leg' );
 }
 
 // Translate source references only for comparison with the independently named
