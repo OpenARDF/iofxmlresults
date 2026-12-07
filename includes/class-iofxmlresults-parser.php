@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 6;
+	const DATA_FORMAT = 7;
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
@@ -22,6 +22,12 @@ class IOFXMLResults_Parser {
 	 * @return array|WP_Error Structured event/class/runner/split data or WP_Error.
 	 */
 	public static function parse_file( $file_path, array $course_orders = array() ) {
+		$xml_content = self::read_file( $file_path );
+		return is_wp_error( $xml_content ) ? $xml_content : self::parse_xml_string( $xml_content, $course_orders );
+	}
+
+	/** Use the same snapshot for the content hash and the parser after an upload is corrected. */
+	public static function read_file( $file_path ) {
 		if ( ! file_exists( $file_path ) || ! is_readable( $file_path ) ) {
 			return new WP_Error( 'iofxmlresults_file_not_found', __( 'XML file could not be read from disk.', 'iofxmlresults' ) );
 		}
@@ -31,7 +37,7 @@ class IOFXMLResults_Parser {
 			return new WP_Error( 'iofxmlresults_empty_file', __( 'XML file is empty.', 'iofxmlresults' ) );
 		}
 
-		return self::parse_xml_string( $xml_content, $course_orders );
+		return $xml_content;
 	}
 
 	/**
@@ -70,6 +76,10 @@ class IOFXMLResults_Parser {
 		$event_name = isset( $xml->Event->Name ) ? trim( (string) $xml->Event->Name ) : __( 'Event', 'iofxmlresults' );
 		$event_date = isset( $xml->Event->StartTime->Date ) ? trim( (string) $xml->Event->StartTime->Date ) : '';
 
+		// Use the scheduled event start for pairing, independently of individual runner starts.
+		$event_time = trim( (string) ( $xml->Event->StartTime->Time ?? '' ) );
+		$event_start = isset( $xml->Event->Name ) && '' !== $event_name && '' !== $event_date && '' !== $event_time
+			? $event_date . 'T' . $event_time : '';
 		$classes = array();
 
 		foreach ( $xml->ClassResult as $class_result ) {
@@ -83,6 +93,7 @@ class IOFXMLResults_Parser {
 			'creator'     => trim( (string) $xml['creator'] ),
 			'event_name'  => $event_name,
 			'event_date'  => $event_date,
+			'event_start' => $event_start,
 			'classes'     => $classes,
 		);
 	}

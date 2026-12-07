@@ -1,12 +1,7 @@
 <?php
 /** The paired Eno files are independent exports for one race. */
 function check_radio_publication() {
-	$file = dirname( __DIR__ ) . '/includes/class-iofxmlresults-publication.php';
-	if ( ! is_file( $file ) ) {
-		assert_true( false, 'Radio-Oracle companion reader accepts the paired Eno exports' );
-		return;
-	}
-	require_once $file;
+	require_once dirname( __DIR__ ) . '/includes/class-iofxmlresults-publication.php';
 	$xml  = IOFXMLResults_Parser::parse_file( __DIR__ . '/fixtures/radio-eno.xml' );
 	$json = file_get_contents( __DIR__ . '/fixtures/radio-eno-public.json' );
 	$source = json_decode( $json );
@@ -43,6 +38,14 @@ function check_radio_publication() {
 		$mutate( $changed );
 		assert_true( is_wp_error( $read( json_encode( $changed ) ) ), $label . ' falls back to XML' );
 	}
+	$precise = json_decode( $json );
+	$precise->event->start .= ':00.000';
+	assert_true( ! is_wp_error( $read( json_encode( $precise ) ) ), 'Equivalent local time precision matches' );
+	$precise->event->start = '2026-12-05T10:00:00.001';
+	assert_true( is_wp_error( $read( json_encode( $precise ) ) ), 'Different fractional start times remain distinguishable' );
+	$undated = $xml;
+	$undated['event_start'] = '';
+	assert_true( is_wp_error( IOFXMLResults_Publication::parse( $json, $undated ) ), 'XML with no scheduled start cannot identify the race' );
 	$empty = json_decode( $json );
 	$empty->categories = array();
 	$empty->resultCount = 0;

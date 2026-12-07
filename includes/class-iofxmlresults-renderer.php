@@ -36,7 +36,7 @@ class IOFXMLResults_Renderer {
 		$event_date = isset( $data['event_date'] ) ? $data['event_date'] : '';
 		$classes    = isset( $data['classes'] ) && is_array( $data['classes'] ) ? $data['classes'] : array();
 
-		if ( empty( $classes ) ) {
+		if ( empty( $classes ) && empty( $args['publication'] ) ) {
 			return '<p>' . esc_html__( 'No class results found in XML file.', 'iofxmlresults' ) . '</p>';
 		}
 

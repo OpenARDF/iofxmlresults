@@ -26,10 +26,12 @@ $variant->awards->usaAwards[] = array( 'id' => 'long', 'name' => 'Long', 'winner
 	'awardLevel' => 'Gold', 'awardPlace' => '1', 'overallPlace' => '2', 'competitor' => 'Long Runner 1',
 	'club' => 'Review Club', 'personId' => 'P02', 'points' => '5', 'runtime' => '04:03:00',
 ) ) );
+$variant->categories[0]->heading = 'Long category final';
+$variant->awards->region2Awards = $variant->awards->usaAwards;
 $awarded = review_attachment( 'awards.json', 'application/json', wp_json_encode( $variant ) );
-$html = review_attachment( 'printable-results.html', 'text/html', '<!doctype html><title>Eno printable review</title>' );
+$html = review_attachment( 'printable-results.html', 'text/html', '<!doctype html><title>Eno printable review</title><h1>Eno printable review</h1><p>Long Runner 1 · 5 points</p>' );
 $csv = review_attachment( 'split-results.csv', 'text/csv', "Competitor,Place\nReview,1\n" );
-$pdf = review_attachment( 'split-results.pdf', 'application/pdf', "%PDF-1.4\n% review download\n%%EOF" );
+$pdf = review_attachment( 'split-results.pdf', 'application/pdf', file_get_contents( __DIR__ . '/../fixtures/radio-example-splits.pdf' ) );
 $image = review_attachment( 'course.png', 'image/png', base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kB1kAAAAASUVORK5CYII=' ) );
 $missing = review_attachment( 'removed.csv', 'text/csv', 'missing file' );
 unlink( get_attached_file( $missing ) );
@@ -57,4 +59,6 @@ $cache[] = $render( $mutable_json );
 review_rewrite( $mutable_xml, $xml_text );
 $cache[] = $render( $awarded );
 $cache[] = $render( 0 );
-results_page( 'publication-cache', '<pre>' . esc_html( wp_json_encode( $cache ) ) . '</pre>' );
+unlink( get_attached_file( $mutable_json ) );
+$cache[] = $render( $mutable_json );
+results_page( 'publication-cache', '<pre>' . wp_slash( esc_html( wp_json_encode( $cache ) ) ) . '</pre>' );

@@ -282,8 +282,9 @@ test('paired Eno publication supplies every result and every split, independentl
   const view = page.locator('.iofxmlresults-modern');
   const data = JSON.parse(await fs.readFile(path.join(root, 'tests/fixtures/radio-eno-public.json'), 'utf8'));
   assert.match(await view.locator('dl').innerText(), /Published results\s+8\s+Categories\s+3/i);
-  assert.equal(await view.getByText(data.publicationNotice, { exact: true }).count(), 1);
+  assert.equal(await view.locator('.iof-publication-notice').textContent(), data.publicationNotice);
   assert.equal(await view.locator('.iof-result').count(), 8);
+  await screenshot(page, 'published-eno-desktop', view);
   for (const category of data.categories) {
     const group = view.locator('.iof-category').filter({ has: page.getByRole('heading', { name: category.name + ' (' + category.results.length + ')', exact: true }) });
     for (const result of category.results) {
@@ -298,7 +299,7 @@ test('paired Eno publication supplies every result and every split, independentl
   }
   const xml = await page.request.get(await view.getByRole('link', { name: 'Download XML file' }).getAttribute('href'));
   assert.match(await xml.text(), /<ControlCode>221<\/ControlCode>/);
-  assert.equal(await view.getByRole('heading', { name: 'Championship awards' }).count(), 0);
+  assert.equal(await view.locator('.iof-awards').count(), 0);
 });
 
 test('absent, mismatched and malformed JSON keep the full XML display; editors see the reason', async t => {
@@ -328,11 +329,45 @@ test('absent, mismatched and malformed JSON keep the full XML display; editors s
   await canvas.locator('.iof-event-header h2').click();
   await page.getByRole('button', { name: 'Remove public results JSON' }).click();
   await canvas.locator('.iofxmlresults-publication-warning').waitFor({ state: 'detached' });
+  const source = await fs.readFile(path.join(root, 'tests/fixtures/radio-eno-public.json'), 'utf8');
+  const upload = await page.evaluate(async bytes => {
+    const form = new FormData();
+    form.append('file', new File([bytes], 'review-event-page.json', { type: 'application/json' }));
+    return await window.wp.apiFetch({ path: '/wp/v2/media', method: 'POST', body: form });
+  }, source);
+  assert.equal(upload.mime_type, 'application/json');
   await page.getByRole('button', { name: 'Select public results JSON' }).click();
   await page.getByRole('tab', { name: 'Media Library' }).click();
-  await page.getByRole('checkbox', { name: /public-results\.json/ }).first().click();
+  await page.getByRole('checkbox', { name: /review-event-page/ }).click();
   await page.locator('.media-button-select').click();
   await canvas.getByText('Published results', { exact: true }).waitFor();
+});
+
+test('an editor can preview JSON uploaded to its draft page before publishing it', async t => {
+  const page = await visit(t, 'published-eno');
+  await page.goto(base + '/wp-login.php');
+  await page.locator('#user_login').fill('admin');
+  await page.locator('#user_pass').fill(password);
+  await page.locator('#wp-submit').click();
+  await page.goto(base + '/wp-admin/post.php?post=' + pages.get('published-eno') + '&action=edit');
+  const source = await fs.readFile(path.join(root, 'tests/fixtures/radio-eno-public.json'), 'utf8');
+  const rendered = await page.evaluate(async ({ data, post }) => {
+    const api = window.wp.apiFetch;
+    const saved = await api({ path: '/wp/v2/pages/' + post + '?context=edit' });
+    const attrs = window.wp.blocks.parse(saved.content.raw)[0].attributes;
+    const draft = await api({ path: '/wp/v2/pages', method: 'POST', data: { status: 'draft', title: 'Draft upload' } });
+    const form = new FormData();
+    form.append('file', new File([data], 'draft-publication.json', { type: 'application/json' }));
+    form.append('post', String(draft.id));
+    const media = await api({ path: '/wp/v2/media', method: 'POST', body: form });
+    const preview = post_id => api({ path: '/wp/v2/block-renderer/iofxmlresults/results', method: 'POST',
+      data: { context: 'edit', post_id, attributes: { ...attrs, publicationId: media.id } } });
+    return [(await preview(draft.id)).rendered, (await preview(post)).rendered];
+  }, { data: source, post: pages.get('published-eno') });
+  assert.match(rendered[0], /Published results/);
+  assert.match(rendered[0], /Fox-1/);
+  assert.doesNotMatch(rendered[1], /Fox-1/);
+  assert.match(rendered[1], /attachment is unavailable/);
 });
 
 test('awards, duplicate names and explicit artifact attachments survive the shortcode', async t => {
@@ -340,11 +375,16 @@ test('awards, duplicate names and explicit artifact attachments survive the shor
   const view = page.locator('.iofxmlresults-modern');
   assert.equal(await runner(view, 'Long Runner 1').count(), 2);
   assert.match(await view.innerText(), /Bib 009/);
+  assert.equal(await view.getByRole('heading', { name: 'Long category final (2)' }).count(), 1);
+  assert.equal(await view.getByRole('heading', { name: 'Region 2 awards' }).count(), 1);
   assert.match(await view.innerText(), /National awards[\s\S]*Gold[\s\S]*Review Club[\s\S]*P02/i);
   for (const [label, expected] of [['Printable HTML', 'Eno printable review'], ['Split results PDF', '%PDF-'], ['Split results CSV', 'Competitor,Place']]) {
     const response = await page.request.get(await view.getByRole('link', { name: label, exact: true }).getAttribute('href'));
     assert.equal(response.status(), 200);
     assert.ok((await response.text()).includes(expected));
+    if (label === 'Split results PDF') {
+      assert.deepEqual(await response.body(), await fs.readFile(path.join(root, 'tests/fixtures/radio-example-splits.pdf')));
+    }
   }
   const diagram = view.getByRole('link', { name: /course diagram/i });
   const response = await page.request.get(await diagram.getAttribute('href'));
@@ -356,7 +396,7 @@ test('awards, duplicate names and explicit artifact attachments survive the shor
 
 test('warm results follow same-path file corrections, replacement and removal', async t => {
   const page = await visit(t, 'publication-cache');
-  const [cold, warm, corrected, wrong, replacement, removed] = JSON.parse(await page.locator('pre').innerText());
+  const [cold, warm, corrected, wrong, replacement, removed, deleted] = JSON.parse(await page.locator('pre').innerText());
   assert.match(cold, /Fox-1/);
   assert.equal(warm, cold);
   assert.match(corrected, /Long Winner 1/);
@@ -365,4 +405,5 @@ test('warm results follow same-path file corrections, replacement and removal', 
   assert.match(replacement, /Review Club/);
   assert.match(removed, /Long Runner 3/);
   assert.doesNotMatch(removed, /Fox-1/);
+  assert.equal(deleted, removed);
 });
