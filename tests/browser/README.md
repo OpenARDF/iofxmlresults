@@ -32,7 +32,8 @@ Use a Git checkout that includes tests and fixtures. With Node 24 or later, run 
 
 ```sh
 scratch=$(mktemp -d)
-npm install --prefix "$scratch" --no-save @wp-playground/cli@3.1.68 playwright-core@1.65.2
+cp tests/browser/package.json "$scratch/"
+npm install --prefix "$scratch"
 "$scratch/node_modules/.bin/playwright-core" install chromium
 NODE_PATH="$scratch/node_modules" IOF_SCREENSHOTS="$scratch/screenshots" node --test tests/browser/results.test.cjs
 ```

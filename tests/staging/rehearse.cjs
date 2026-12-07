@@ -177,7 +177,8 @@ async function main() {
       if (item.isDirectory()) mount.push({ hostPath: path.join(process.env.IOF_TEST_THEMES, item.name), vfsPath: '/wordpress/wp-content/themes/' + item.name });
     }
   }
-  const options = { command: 'server', wp, php: phpVersion, port, mount, blueprint: { steps: [
+  // Editor requests can wait on each other's file locks, including on smaller hosted runners.
+  const options = { command: 'server', workers: 6, wp, php: phpVersion, port, mount, blueprint: { steps: [
     { step: 'runPHP', code: "<?php require '/wordpress/wp-load.php'; wp_set_password('" + password + "', 1);" }
   ] } };
   // The Playground selector "5.8" installs the newest patch in the line. Mount the actual 5.8 release instead.

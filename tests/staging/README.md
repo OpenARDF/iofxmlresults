@@ -18,6 +18,8 @@ Each site began with the upstream v1.1.0 ZIP and finished with the same ZIP on i
 
 The fixed-order and radio views were reviewed in each engine. The full staging evidence includes six reader screenshots per site and the twelve classic comparison images. Two representative captures use the OpenARDF child theme. [Fixed-order desktop](screenshots/fixed-desktop.png) · [Published Eno splits on a phone](screenshots/eno-phone.png)
 
+The searchable fixed-order desktop and phone screenshots also matched the checkpoint 4 references. The XML-only radio desktop reference differed at one antialiased pixel on the search-box border. Fresh captures of PR #6 and the candidate matched each other byte for byte. The original reference remains in the repository.
+
 ## Larger event
 
 The timing run used 210 synthetic entrants across White, Yellow and Orange, preserving their splits and non-finisher statuses. It ran on an otherwise idle local WordPress 7.1.5 site with Twenty Twenty-Five, PHP 8.4.28 and Chrome 158. All views included the complete results and splits.
@@ -40,7 +42,8 @@ From a clean checkout of the candidate commit, use Node 24 or later, Git, unzip 
 
 ```sh
 scratch=$(mktemp -d)
-npm install --prefix "$scratch" --no-save @wp-playground/cli@3.1.68 playwright-core@1.65.2
+cp tests/browser/package.json "$scratch/"
+npm install --prefix "$scratch"
 "$scratch/node_modules/.bin/playwright-core" install chromium firefox webkit
 curl -fLsS -o "$scratch/v1.1.0.zip" https://github.com/mibanescu/iofxmlresults/releases/download/v1.1.0/iofxmlresults.zip
 curl -fLsS -o "$scratch/wordpress-5.8.zip" https://wordpress.org/wordpress-5.8.zip
