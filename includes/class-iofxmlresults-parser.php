@@ -121,8 +121,10 @@ class IOFXMLResults_Parser {
 			$start_ts  = isset( $res->StartTime ) ? strtotime( (string) $res->StartTime ) : false;
 			$finish_ts = isset( $res->FinishTime ) ? strtotime( (string) $res->FinishTime ) : false;
 
-			// If Time is omitted (e.g., MP with StartTime & FinishTime), compute elapsed seconds for the Finish cell in splits.
-			$elapsed_sec = null === $time_sec ? null : (int) $time_sec;
+			// A live or retired result can carry a running time without a finish punch.
+			// Keep the published Time, but use it for a finish only when the result supports one.
+			$finish_supported = false !== $finish_ts || in_array( $status, array( 'OK', 'Finished', 'MissingPunch', 'OverTime', 'Disqualified', 'NotCompeting' ), true );
+			$elapsed_sec      = $finish_supported && null !== $time_sec ? (int) $time_sec : null;
 			if ( null === $elapsed_sec && false !== $start_ts && false !== $finish_ts && $finish_ts >= $start_ts ) {
 				$elapsed_sec = $finish_ts - $start_ts;
 			}
