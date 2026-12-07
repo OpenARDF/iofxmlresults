@@ -32,6 +32,18 @@ Read published place, status, time, and explicit score fields when available. Ke
 
 **Checkpoint 2.** Parser tests reproduce each runner’s ordered observations and the exported standings. All baseline fixed-order values still pass. Rendering changes can now be reviewed independently of parsing.
 
+The parser stores these fields for each runner. All split indexes are zero-based and local to that runner.
+
+| Field | Meaning |
+| --- | --- |
+| `splits` | Every `Result/SplitTime` in XML order, with the control code as text, the IOF status (default `OK`), and cumulative seconds. A time may be fractional, zero, or absent (`null`). |
+| `punch_order` | Indexes into `splits` for observed visits, including additional punches. Missing controls are excluded. Timed punches sort by elapsed seconds, with XML order breaking ties. An untimed punch keeps its slot among observed records as a fallback. Its actual time is unknown. |
+| `legs[].split_index` | The source record for each regular course slot, including an explicit missing visit. The existing whole-second comparison and ideal-time calculations use these slots. The class headings are a display convention. Each runner’s sequence is available independently. |
+| `scores` | One entry per `Result/Score`, in XML order. The optional `type` and trimmed `value` retain the exporter’s labels, signed values and decimal precision. The Score-O fixture uses a positive `Penalty` and supplies a `Net` that already includes it. Zero is stored as `"0"` and no score as an empty list. Eno’s XML has no scores. Its published points come from the separate JSON. |
+| `position`, `status`, `time_sec`, `behind_sec` | Exported standings retain runner order and tied places. The published time stays absent when only a derived finish time is available. Elapsed times in the fixed-order split display retain whole-second resolution. |
+
+A cache row with an older parsed-data format is rebuilt from its XML on the next read. The [parser regression tests](../tests/test-parser-observations.php) exercise both ordering conventions, repeated controls, incomplete results, exported scores, and cache compatibility.
+
 ### 3. Prove leg comparisons for both course types
 
 Write the ranking examples by hand before changing the calculation. On a prescribed course, distinguish repeated visits to the same control and repeated instances of the same physical leg. For competitor-selected order, compare valid legs within a class by both endpoints and direction. Include start and finish as distinct endpoints. Preserve missing, additional, and duplicate records for display. Test which legs are rankable when a time, endpoint, or punch status is uncertain. Use the cumulative and ideal-time comparisons only where the prescribed sequence supports them.

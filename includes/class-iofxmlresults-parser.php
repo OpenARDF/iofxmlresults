@@ -11,6 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class IOFXMLResults_Parser {
 
+	// Cached event arrays from earlier parsers lack the per-runner XML records.
+	const DATA_FORMAT = 2;
+
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
 	 *
@@ -72,9 +75,10 @@ class IOFXMLResults_Parser {
 		}
 
 		return array(
-			'event_name' => $event_name,
-			'event_date' => $event_date,
-			'classes'    => $classes,
+			'data_format' => self::DATA_FORMAT,
+			'event_name'  => $event_name,
+			'event_date'  => $event_date,
+			'classes'     => $classes,
 		);
 	}
 
@@ -92,8 +96,7 @@ class IOFXMLResults_Parser {
 
 		$length_meters       = isset( $class_result->Course->Length ) ? (int) $class_result->Course->Length : 0;
 		$number_of_controls  = isset( $class_result->Course->NumberOfControls ) ? (int) $class_result->Course->NumberOfControls : 0;
-		$controls            = array();
-		$controls_discovered = false;
+		$control_codes       = array();
 		$runners             = array();
 
 		foreach ( $class_result->PersonResult as $person_result ) {
@@ -111,49 +114,61 @@ class IOFXMLResults_Parser {
 			$res        = $person_result->Result;
 			$status     = isset( $res->Status ) ? trim( (string) $res->Status ) : 'OK';
 			$position   = isset( $res->Position ) && '' !== trim( (string) $res->Position ) ? (int) $res->Position : null;
-			$time_sec   = isset( $res->Time ) && '' !== trim( (string) $res->Time ) ? (int) $res->Time : null;
-			$behind_sec = isset( $res->TimeBehind ) && '' !== trim( (string) $res->TimeBehind ) ? (int) $res->TimeBehind : null;
+			$time_sec   = self::read_seconds( $res->Time );
+			$behind_sec = self::read_seconds( $res->TimeBehind );
 			$card       = isset( $res->ControlCard ) ? trim( (string) $res->ControlCard ) : '';
 
 			$start_ts  = isset( $res->StartTime ) ? strtotime( (string) $res->StartTime ) : false;
 			$finish_ts = isset( $res->FinishTime ) ? strtotime( (string) $res->FinishTime ) : false;
 
 			// If Time is omitted (e.g., MP with StartTime & FinishTime), compute elapsed seconds for the Finish cell in splits.
-			$elapsed_sec = $time_sec;
+			$elapsed_sec = null === $time_sec ? null : (int) $time_sec;
 			if ( null === $elapsed_sec && false !== $start_ts && false !== $finish_ts && $finish_ts >= $start_ts ) {
 				$elapsed_sec = $finish_ts - $start_ts;
 			}
 
+			// Score types are exporter-defined and may repeat. Preserve their text
+			// so a published net score, including zero, survives a cache round trip.
+			$scores = array();
+			foreach ( $res->Score as $score ) {
+				$scores[] = array(
+					'type'  => isset( $score['type'] ) ? (string) $score['type'] : null,
+					'value' => trim( (string) $score ),
+				);
+			}
+
+			$splits            = array();
 			$regular_splits    = array();
 			$additional_splits = array();
 
 			foreach ( $res->SplitTime as $split ) {
-				$split_status = isset( $split['status'] ) ? (string) $split['status'] : '';
-				$code         = isset( $split->ControlCode ) ? trim( (string) $split->ControlCode ) : '';
-				$split_time   = isset( $split->Time ) && '' !== trim( (string) $split->Time ) ? (int) $split->Time : null;
-
-				if ( 'Additional' === $split_status ) {
+				$split_index = count( $splits );
+				$record      = array(
+					'code'     => trim( (string) $split->ControlCode ),
+					'status'   => isset( $split['status'] ) ? (string) $split['status'] : 'OK',
+					'time_sec' => self::read_seconds( $split->Time ),
+				);
+				$splits[] = $record;
+				if ( 'Additional' === $record['status'] ) {
 					$additional_splits[] = array(
-						'code' => $code,
-						'time' => $split_time,
+						'code' => $record['code'],
+						'time' => null === $record['time_sec'] ? null : (int) $record['time_sec'],
 					);
 				} else {
-					$regular_splits[] = array(
-						'code'    => $code,
-						'time'    => ( 'Missing' === $split_status ) ? null : $split_time,
-						'missing' => ( 'Missing' === $split_status || null === $split_time ),
-					);
+					$regular_splits[ $split_index ] = $record;
 				}
 			}
 
-			if ( ! $controls_discovered && ! empty( $regular_splits ) ) {
-				foreach ( $regular_splits as $idx => $sp ) {
-					$controls[] = array(
-						'num'  => $idx + 1,
-						'code' => $sp['code'],
-					);
+			// A DNF can supply only the beginning of the course. Append headings
+			// when a longer sequence confirms every existing column. If the export
+			// declares a control count, wait for a sequence of exactly that length.
+			$visit_count = count( $regular_splits );
+			if ( $visit_count > count( $control_codes ) ) {
+				$candidate     = array_column( $regular_splits, 'code' );
+				$usable_length = empty( $control_codes ) || 0 === $number_of_controls || $visit_count === $number_of_controls;
+				if ( $usable_length && array_slice( $candidate, 0, count( $control_codes ) ) === $control_codes ) {
+					$control_codes = $candidate;
 				}
-				$controls_discovered = true;
 			}
 
 			// Compute leg split times (delta from previous control).
@@ -161,23 +176,19 @@ class IOFXMLResults_Parser {
 			$prev_time = 0;
 			$prev_ok   = true;
 
-			foreach ( $regular_splits as $idx => $sp ) {
-				$cum = $sp['time'];
-				if ( ! $sp['missing'] && null !== $cum ) {
+			foreach ( $regular_splits as $split_index => $sp ) {
+				// Keep whole-second arithmetic for the existing course comparison.
+				if ( 'Missing' !== $sp['status'] && null !== $sp['time_sec'] ) {
+					$cum = (int) $sp['time_sec'];
 					$leg = ( $prev_ok && $cum >= $prev_time ) ? ( $cum - $prev_time ) : null;
-					$legs[ $idx ] = array(
-						'cum' => $cum,
-						'leg' => $leg,
-					);
 					$prev_time = $cum;
 					$prev_ok   = true;
 				} else {
-					$legs[ $idx ] = array(
-						'cum' => null,
-						'leg' => null,
-					);
-					$prev_ok      = false;
+					$cum     = null;
+					$leg     = null;
+					$prev_ok = false;
 				}
+				$legs[] = array( 'split_index' => $split_index, 'cum' => $cum, 'leg' => $leg );
 			}
 
 			// Finish leg.
@@ -195,6 +206,9 @@ class IOFXMLResults_Parser {
 				'elapsed_sec'       => $elapsed_sec,
 				'behind_sec'        => $behind_sec,
 				'card'              => $card,
+				'scores'            => $scores,
+				'splits'            => $splits,
+				'punch_order'       => self::punch_order( $splits ),
 				'legs'              => $legs,
 				'finish_cum'        => $elapsed_sec,
 				'finish_leg'        => $finish_leg,
@@ -202,6 +216,10 @@ class IOFXMLResults_Parser {
 			);
 		}
 
+		$controls = array();
+		foreach ( $control_codes as $idx => $code ) {
+			$controls[] = array( 'num' => $idx + 1, 'code' => $code );
+		}
 		if ( 0 === $number_of_controls && ! empty( $controls ) ) {
 			$number_of_controls = count( $controls );
 		}
@@ -242,6 +260,49 @@ class IOFXMLResults_Parser {
 			'ideal_finish_leg'   => $best_finish_leg,
 			'ideal_total'        => $ideal_complete ? $ideal_total : null,
 		);
+	}
+
+	/** IOF elapsed times can contain fractional seconds. An absent time is distinct from zero. */
+	private static function read_seconds( $element ) {
+		$text = trim( (string) $element );
+		if ( ! is_numeric( $text ) || ! is_finite( (float) $text ) ) {
+			return null;
+		}
+		$seconds = $text + 0;
+		// The JSON cache encodes integral floats as integers. Normalize them
+		// here so a fresh parse and a cached read agree.
+		if ( is_float( $seconds ) && (float) (int) $seconds === $seconds ) {
+			return (int) $seconds;
+		}
+		return $seconds;
+	}
+
+	/** Return indexes into the source records, keeping repeated visits distinct. */
+	private static function punch_order( array $splits ) {
+		$order = array();
+		$timed = array();
+		foreach ( $splits as $index => $split ) {
+			if ( 'Missing' === $split['status'] ) {
+				continue;
+			}
+			if ( null !== $split['time_sec'] ) {
+				$timed[ count( $order ) ] = $index;
+			}
+			$order[] = $index;
+		}
+
+		// Some exporters append additional punches after the course visits. Only
+		// timed observations can be placed chronologically. Leave untimed punches
+		// in their source-relative slots and resolve equal times by XML position.
+		$slots = array_keys( $timed );
+		usort( $timed, static function ( $a, $b ) use ( $splits ) {
+			$comparison = $splits[ $a ]['time_sec'] <=> $splits[ $b ]['time_sec'];
+			return 0 !== $comparison ? $comparison : $a <=> $b;
+		} );
+		foreach ( $slots as $i => $slot ) {
+			$order[ $slot ] = $timed[ $i ];
+		}
+		return $order;
 	}
 
 	/**
