@@ -7,22 +7,7 @@ require '/wordpress/wp-load.php';
 require __DIR__ . '/../baseline/seed-wordpress.php';
 $fixed = parse_blocks( get_post_field( 'post_content', get_option( 'page_on_front' ) ) )[0]['attrs']['attachmentId'];
 
-function browser_fixture( $file, $xml = null ) {
-	$upload = wp_upload_bits( $file, null, $xml ?? file_get_contents( __DIR__ . '/../fixtures/' . $file ) );
-	if ( $upload['error'] ) {
-		throw new RuntimeException( $upload['error'] );
-	}
-	return wp_insert_attachment( array( 'post_title' => $file, 'post_mime_type' => 'application/xml', 'post_status' => 'inherit' ), $upload['file'] );
-}
-function results_block( $id, $attrs = array() ) {
-	return '<!-- wp:iofxmlresults/results ' . wp_json_encode( array_merge( array( 'attachmentId' => $id, 'layout' => 'modern' ), $attrs ) ) . ' /-->';
-}
-function results_page( $slug, $content ) {
-	$id = wp_insert_post( array( 'post_type' => 'page', 'post_title' => $slug, 'post_name' => $slug, 'post_status' => 'publish', 'post_content' => $content ), true );
-	if ( is_wp_error( $id ) ) {
-		throw new RuntimeException( $id->get_error_message() );
-	}
-}
+require_once __DIR__ . '/fixtures.php';
 $radio = browser_fixture( 'radio-eno.xml' );
 $score = browser_fixture( 'score-o.xml' );
 results_page( 'fixed', results_block( $fixed ) );
