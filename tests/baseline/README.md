@@ -35,7 +35,7 @@ The two files come from the same desktop-published Eno 2m race. The event title,
 
 The XML has **8 OK and 2 Active** entrants. The published JSON contains **8 results**. The Long winner has **5 points**, runtime **1:31:00**, and additional punches at codes 67 and 76. XML codes 221 and 136 correspond to the published Fox-1 and Beacon. Fox-1 → Fox-2 takes **7:51**, total **19:35**, leg place **1**. The Beacon → Finish leg takes **9 seconds**. Verify that a future reader can distinguish entrants from published finishers and see both additional punches in sequence.
 
-Mihai’s matching Score-O XML and two SI-Droid HTML reports were unavailable for this checkpoint. They would provide a second exporter-specific comparison. Keep the synthetic Score-O expectations independent when those files arrive.
+The fixed-order fixture covers SI-Droid input during development. For the later Score-O display check, use Tablet to export one event’s XML, HTML standings, and HTML splits as described in [checkpoint 4](../../docs/results-display-plan.md#4-build-and-review-both-displays-in-wordpress). Keep the hand-calculated Score-O expectations as an independent reference.
 
 ### Checkpoint 3 ranking expectations
 
