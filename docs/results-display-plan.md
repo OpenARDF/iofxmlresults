@@ -87,11 +87,20 @@ Mihai suggested letting an editor attach a matching IOF `CourseData` XML file fr
 - **Point-to-point leg speed.** Match the runner’s prescribed leg to the same course and visit in the course file. Divide its published `LegLength` by the runner’s valid split duration. For example, 500 m in 3:00 should display as 10 km/h. Omit speed for a leg with an uncertain match, missing length, or missing or nonpositive duration.
 - **Score-O straight-line distance.** Sum the distances between geographic coordinates from the start through the runner’s observed punch order to the finish. Label the total “Estimated straight-line distance” so readers can distinguish it from GPS distance traveled. Check two different punch orders by hand and show the total only when the sequence and all its coordinates are known.
 
+## Proposed ideal-time methods for prescribed courses
+
+Support two course benchmarks for runners who share a prescribed route. Label each displayed time with the method that produced it.
+
+- **Result-based ideal time.** Add the fastest valid split recorded for each prescribed leg, including the finish leg. A large field gives each leg more chances to have a fast, clean run. In a small field, even the fastest recorded split on a leg can include a mistake, so the sum tends to overstate the time an elite runner could achieve.
+- **Estimated elite ideal time.** For each leg, use its length and an estimate of how fast an elite runner could cover it, then add the estimated leg times through the finish. This gives a small field a benchmark independent of who raced. Producing a credible estimate takes work and requires detailed knowledge of the map, likely routes, and elevation changes.
+
+Verify both methods on the same small-field fixture with hand-calculated totals. Include a case where only results are available and one where both benchmarks can be displayed under their own labels.
+
 ## Regression fixture matrix
 
 | Fixture | Acceptance examples |
 | --- | --- |
-| Existing White, Yellow, and Orange courses | White ideal time **38:30**, fastest finish leg **1:24**, and the additional punch at **24:01**. Yellow retains its tied first split and all 11 controls. Orange retains MP and DNF, including an unavailable finish leg. |
+| Existing White, Yellow, and Orange courses | White result-based ideal time **38:30**, fastest finish leg **1:24**, and the additional punch at **24:01**. Yellow retains its tied first split and all 11 controls. Orange retains MP and DNF, including an unavailable finish leg. |
 | Repeated or incomplete prescribed visits | Two visits to the same code have separate columns. A runner missing a visit cannot shift another runner’s headings. Exercise DNS, DSQ, OT, a missing finish, and a time over 60 minutes. |
 | Any-order routes with direction and ties | Within a class, three valid 31 → 42 legs of 60, 60, and 75 seconds rank **1, 1, 3**, including a runner who did it fifth. A 42 → 31 leg ranks separately. A second class has its own ranks. |
 | Score-O standings | The supplied winner can have a slower runtime. Preserve penalties already reflected in the official score, genuine zero scores, exported ties, and omitted scores. |
