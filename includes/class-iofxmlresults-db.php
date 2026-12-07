@@ -138,7 +138,10 @@ class IOFXMLResults_DB {
 		}
 
 		$decoded = json_decode( $row->parsed_data, true );
-		return is_array( $decoded ) ? $decoded : null;
+		if ( ( $decoded['data_format'] ?? null ) !== IOFXMLResults_Parser::DATA_FORMAT ) {
+			return null;
+		}
+		return $decoded;
 	}
 
 	/**

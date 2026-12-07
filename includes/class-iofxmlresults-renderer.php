@@ -97,7 +97,8 @@ class IOFXMLResults_Renderer {
 						<?php
 						$pos_display  = ( 'OK' === $runner['status'] && null !== $runner['position'] ) ? (string) $runner['position'] : '&#8211;';
 						$time_display = self::format_runner_result_time( $runner );
-						$loss_display = ( 'OK' === $runner['status'] && null !== $runner['behind_sec'] && $runner['behind_sec'] > 0 )
+						// This table displays whole seconds even when the export has finer resolution.
+						$loss_display = ( 'OK' === $runner['status'] && (int) $runner['behind_sec'] > 0 )
 							? '+' . self::format_seconds( $runner['behind_sec'] )
 							: '';
 						$club_display = '' !== $runner['club'] ? esc_html( $runner['club'] ) : '&nbsp;';

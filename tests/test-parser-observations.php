@@ -27,12 +27,12 @@ function check_parser_observations( array $fixed ) {
 
 	// The DNF provides just the start of a four-control course. The finisher
 	// has a repeated code, an untimed manual punch and two extra punches.
-	$event = IOFXMLResults_Parser::parse_xml_string( <<<'XML'
+	$xml = <<<'XML'
 <ResultList xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0">
   <Event><Name>Observation test</Name></Event>
   <ClassResult><Class><Name>Fixed</Name></Class><Course><NumberOfControls>4</NumberOfControls></Course>
     <PersonResult><Person><Name><Family>First</Family></Name></Person><Result><Status>DidNotFinish</Status>
-      <SplitTime><ControlCode>031</ControlCode><Time>0</Time></SplitTime>
+      <SplitTime><ControlCode>031</ControlCode><Time>0.00</Time></SplitTime>
     </Result></PersonResult>
     <PersonResult><Person><Name><Family>Finisher</Family></Name></Person>
     <Result><Time>52.75</Time><TimeBehind>0.25</TimeBehind><Position>3</Position><Status>OK</Status>
@@ -43,20 +43,26 @@ function check_parser_observations( array $fixed ) {
       <SplitTime><ControlCode>33</ControlCode><Time>45</Time></SplitTime>
       <SplitTime status="Additional"><ControlCode>90</ControlCode><Time>30.75</Time></SplitTime>
       <SplitTime status="Additional"><ControlCode>91</ControlCode><Time>30.25</Time></SplitTime>
+      <SplitTime status="Additional"><ControlCode>92</ControlCode></SplitTime>
     </Result></PersonResult>
   </ClassResult>
 </ResultList>
-XML
-	);
+XML;
+	$event = IOFXMLResults_Parser::parse_xml_string( $xml );
 	$class = $event['classes'][0];
 	$finisher = $class['runners'][1];
 	assert_same( array( '031', '32', '031', '33' ), array_column( $class['controls'], 'code' ), 'A truncated first runner cannot shorten a known four-visit course' );
+	$without_count = IOFXMLResults_Parser::parse_xml_string( str_replace( '<NumberOfControls>4</NumberOfControls>', '', $xml ) );
+	assert_same( array( '031', '32', '031', '33' ), array_column( $without_count['classes'][0]['controls'], 'code' ), 'A later matching sequence supplies the missing tail when the optional course count is absent' );
 	assert_same( array( 0 ), $class['runners'][0]['punch_order'] ?? null, 'First runner keeps just the observed zero-second punch' );
-	assert_same( array( 0, 1, 5, 2, 4, 3 ), $finisher['punch_order'] ?? null, 'Sort timed observations by fractional seconds, keep untimed slots and break ties by XML order' );
+	assert_same( array( 0, 1, 5, 2, 4, 3, 6 ), $finisher['punch_order'] ?? null, 'Sort timed observations by fractional seconds, keep untimed slots and break ties by XML order' );
 	assert_same( array( 'code' => '32', 'status' => 'OK', 'time_sec' => null ), $finisher['splits'][1] ?? null, 'An untimed OK punch is a visit' );
 	assert_same( array( 0, 1, 2, 3 ), array_column( $finisher['legs'], 'split_index' ), 'Repeated prescribed visits retain distinct source indexes' );
 	assert_same( array( 52.75, 0.25, 3 ), array( $finisher['time_sec'], $finisher['behind_sec'], $finisher['position'] ), 'Preserve exported subsecond standings and place' );
+	$standings_html = IOFXMLResults_Renderer::render( $event, array( 'show_splits' => false ) );
+	assert_true( false === strpos( $standings_html, '+0:00' ), 'The existing whole-second standings do not show a zero-second loss' );
 	assert_same( array( array( 'type' => 'Other', 'value' => '-1.25' ), array( 'type' => null, 'value' => '0' ), array( 'type' => 'Other', 'value' => '2.50' ) ), $finisher['scores'] ?? null, 'Keep untyped and repeated score types, sign, precision and XML order' );
+	assert_same( $class['runners'][0]['splits'], json_decode( json_encode( $class['runners'][0]['splits'] ), true ), 'Integral decimal seconds have the same representation in cold and cached split records' );
 }
 
 function check_parser_scores() {
@@ -92,6 +98,7 @@ function check_parser_cache( array $data ) {
 		define( 'IOFXMLRESULTS_VERSION', 'test' );
 	}
 	global $wpdb;
+	$original_wpdb = $wpdb;
 	$wpdb = new class {
 		public $prefix = 'wp_';
 		public $json;
@@ -103,4 +110,5 @@ function check_parser_cache( array $data ) {
 	assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'Legacy cache row triggers a reparse from XML' );
 	$wpdb->json = json_encode( $data );
 	assert_same( $data, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'All new fixed-order fields survive a warm cache read' );
+	$wpdb = $original_wpdb;
 }

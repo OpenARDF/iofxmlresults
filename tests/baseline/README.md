@@ -2,7 +2,7 @@
 
 The reference plugin is **v1.1.0**, commit `f7eeb23969a51f90039e9d7c4ceab8c601d51e47`. Its original suite contains 58 assertions. The checkpoint adds 29 assertions about visible standings, supported imports and the contents of the review fixtures. Assertions about scores and public JSON describe the input files. Score interpretation, directed-leg ranking and JSON import are future implementation work.
 
-Run `php tests/test-iofxmlresults.php` from a fresh checkout with DOM, SimpleXML and libxml. The expected output is **58 original assertions passed, 87 total passed, 0 failed**. Pull requests and the release workflow run the same test command on native PHP 7.4 and 8.4. [Test entry point](../test-iofxmlresults.php) · [Checkpoint assertions](../test-checkpoint-baseline.php) · [CI](../../.github/workflows/regression.yml)
+Run `php tests/test-iofxmlresults.php` from a fresh checkout with DOM, SimpleXML and libxml. The checkpoint 1 baseline has **87 passing assertions**, including all 58 original assertions. Later checkpoints add tests to the same command. Pull requests and the release workflow run it on native PHP 7.4 and 8.4. [Test entry point](../test-iofxmlresults.php) · [Checkpoint assertions](../test-checkpoint-baseline.php) · [CI](../../.github/workflows/regression.yml)
 
 ## Fixed-order reference
 

@@ -183,6 +183,7 @@ require_once __DIR__ . '/test-checkpoint-baseline.php';
 check_fixed_order_standings( $html );
 check_score_fixture();
 check_radio_fixture();
+echo sprintf( "Checkpoint 1 baseline: %d passed, %d failed.\n", $passed, $failed );
 
 require_once __DIR__ . '/test-parser-observations.php';
 check_parser_observations( $data );
