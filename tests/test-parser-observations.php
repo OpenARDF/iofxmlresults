@@ -109,7 +109,7 @@ function check_parser_cache( array $data ) {
 	$wpdb->json = '{"event_name":"Cached event","event_date":"","classes":[]}';
 	assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'Legacy cache row triggers a reparse from XML' );
 	$previous_format = $data;
-	foreach ( array( 2, 3 ) as $format ) {
+	foreach ( array( 2, 3, 4, 5 ) as $format ) {
 		$previous_format['data_format'] = $format;
 		$wpdb->json = json_encode( $previous_format );
 		assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), "Format $format must rebuild its cached leg places" );

@@ -40,6 +40,11 @@ class IOFXMLResults_Renderer {
 			return '<p>' . esc_html__( 'No class results found in XML file.', 'iofxmlresults' ) . '</p>';
 		}
 
+		if ( 'modern' === ( $args['layout'] ?? 'classic' ) ) {
+			require_once __DIR__ . '/class-iofxmlresults-modern-renderer.php';
+			return IOFXMLResults_Modern_Renderer::results( $data, $args );
+		}
+
 		ob_start();
 		echo '<div class="iofxmlresults-container">';
 
@@ -126,14 +131,16 @@ class IOFXMLResults_Renderer {
 	 * @param string $event_date Event date.
 	 * @param array  $classes    Parsed classes.
 	 */
-	private static function render_splits_section( $event_name, $event_date, array $classes ) {
+	protected static function render_splits_section( $event_name, $event_date, array $classes, $show_heading = true ) {
 		?>
 		<div class="iofxmlresults-splits-section">
+		<?php if ( $show_heading ) : ?>
 		<h1><?php echo esc_html( $event_name ); ?>, <?php esc_html_e( 'Split times', 'iofxmlresults' ); ?></h1>
 		<?php if ( '' !== $event_date ) : ?>
 			<h2><?php echo esc_html( $event_date ); ?></h2>
 		<?php endif; ?>
 		<?php
+		endif;
 		foreach ( $classes as $class ) :
 			$controls      = $class['controls'];
 			$runners       = $class['runners'];
@@ -360,7 +367,7 @@ class IOFXMLResults_Renderer {
 	 * @param array $runner Runner data.
 	 * @return string
 	 */
-	private static function format_runner_result_time( array $runner ) {
+	protected static function format_runner_result_time( array $runner ) {
 		if ( 'OK' === $runner['status'] && null !== $runner['time_sec'] ) {
 			return self::format_seconds( $runner['time_sec'] );
 		}
@@ -382,7 +389,7 @@ class IOFXMLResults_Renderer {
 	 * @param int $seconds Total seconds.
 	 * @return string
 	 */
-	private static function format_seconds( $seconds ) {
+	protected static function format_seconds( $seconds ) {
 		$seconds = max( 0, (int) $seconds );
 		$mins    = (int) floor( $seconds / 60 );
 		$secs    = $seconds % 60;
@@ -395,7 +402,7 @@ class IOFXMLResults_Renderer {
 	 * @param int $meters Distance in meters.
 	 * @return string
 	 */
-	private static function format_km( $meters ) {
+	protected static function format_km( $meters ) {
 		return number_format( round( ( (int) $meters ) / 1000, 1 ), 1, '.', '' );
 	}
 }

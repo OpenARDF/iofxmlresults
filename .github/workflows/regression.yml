@@ -23,3 +23,26 @@ jobs:
           extensions: dom, simplexml, libxml
           coverage: none
       - run: php tests/test-iofxmlresults.php
+
+  browser:
+    name: WordPress browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install WordPress Playground and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/iof-browser" --no-save @wp-playground/cli@3.1.68 playwright-core@1.65.2
+          "$RUNNER_TEMP/iof-browser/node_modules/.bin/playwright-core" install --with-deps chromium
+      - name: Exercise the block editor, shortcode and published results
+        run: |
+          NODE_PATH="$RUNNER_TEMP/iof-browser/node_modules" IOF_SCREENSHOTS="$RUNNER_TEMP/iof-screenshots" \
+            node --test tests/browser/results.test.cjs
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: results-desktop-and-phone
+          path: ${{ runner.temp }}/iof-screenshots

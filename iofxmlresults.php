@@ -117,6 +117,9 @@ function iofxmlresults_register_block() {
 			'style'           => 'iofxmlresults-style',
 			'render_callback' => 'iofxmlresults_render_block',
 			'attributes'      => array(
+				'layout'      => array( 'type' => 'string', 'default' => 'classic' ),
+				'courseOrder' => array( 'type' => 'string', 'default' => 'fixed' ),
+				'classOrders' => array( 'type' => 'string', 'default' => '' ),
 				'attachmentId' => array(
 					'type'    => 'integer',
 					'default' => 0,
@@ -157,6 +160,9 @@ function iofxmlresults_render_block( $attributes ) {
 
 	return iofxmlresults_process_and_render(
 		array(
+			'layout'       => $attributes['layout'] ?? 'classic',
+			'course_order' => $attributes['courseOrder'] ?? 'fixed',
+			'class_orders' => $attributes['classOrders'] ?? '',
 			'id'           => $attachment_id,
 			'file'         => $file_url,
 			'show_results' => $show_results,
@@ -178,6 +184,9 @@ function iofxmlresults_shortcode( $atts ) {
 			'file'         => '',
 			'show_results' => 'true',
 			'show_splits'  => 'true',
+			'layout'       => 'classic',
+			'course_order' => 'fixed',
+			'class_orders' => '',
 		),
 		$atts,
 		'iofxmlresults'
@@ -188,6 +197,9 @@ function iofxmlresults_shortcode( $atts ) {
 
 	return iofxmlresults_process_and_render(
 		array(
+			'layout'       => $atts['layout'],
+			'course_order' => $atts['course_order'],
+			'class_orders' => $atts['class_orders'],
 			'id'           => (int) $atts['id'],
 			'file'         => $atts['file'],
 			'show_results' => filter_var( $atts['show_results'], FILTER_VALIDATE_BOOLEAN ),
@@ -212,6 +224,7 @@ function iofxmlresults_resolve_file( $attachment_id, $file_input ) {
 		$attached_file = get_attached_file( $attachment_id );
 		if ( $attached_file && file_exists( $attached_file ) ) {
 			return array(
+				'attachment_id' => $attachment_id,
 				'path'     => $attached_file,
 				'location' => wp_normalize_path( $attached_file ),
 			);
@@ -230,6 +243,7 @@ function iofxmlresults_resolve_file( $attachment_id, $file_input ) {
 			$attached_file = get_attached_file( $found_id );
 			if ( $attached_file && file_exists( $attached_file ) ) {
 				return array(
+					'attachment_id' => $found_id,
 					'path'     => $attached_file,
 					'location' => wp_normalize_path( $attached_file ),
 				);
@@ -269,6 +283,27 @@ function iofxmlresults_resolve_file( $attachment_id, $file_input ) {
 }
 
 /**
+ * Editors number classes from one, in XML order. Normalize equivalent settings
+ * before cache lookup so repeated names and mixed-order events are unambiguous.
+ */
+function iofxmlresults_course_orders( $default, $overrides ) {
+	$default = 'any' === $default ? 'any' : 'fixed';
+	$orders  = 'any' === $default ? array( '*' => 'any' ) : array();
+	foreach ( explode( ',', (string) $overrides ) as $entry ) {
+		if ( preg_match( '/^\s*([1-9][0-9]*)\s*=\s*(any|fixed)\s*$/', $entry, $match ) ) {
+			$index = (int) $match[1] - 1;
+			if ( $match[2] === $default ) {
+				unset( $orders[ $index ] );
+			} else {
+				$orders[ $index ] = $match[2];
+			}
+		}
+	}
+	ksort( $orders, SORT_STRING );
+	return $orders;
+}
+
+/**
  * Load parsed data from cache (<wp-prefix>-iofxmlresults) or parse XML and cache it, then render HTML.
  *
  * @param array $args Arguments ('id', 'file', 'show_results', 'show_splits').
@@ -287,19 +322,23 @@ function iofxmlresults_process_and_render( array $args ) {
 	$file_location = $resolved['location'];
 	$file_path     = $resolved['path'];
 
-	$parsed_data = IOFXMLResults_DB::get_cached_data( $file_location );
+	$modern = 'modern' === ( $args['layout'] ?? 'classic' );
+	$orders = $modern ? iofxmlresults_course_orders( $args['course_order'] ?? 'fixed', $args['class_orders'] ?? '' ) : array();
+	$parsed_data = IOFXMLResults_DB::get_cached_data( $file_location, $orders );
 
 	if ( null === $parsed_data ) {
-		$parsed_data = IOFXMLResults_Parser::parse_file( $file_path );
+		$parsed_data = IOFXMLResults_Parser::parse_file( $file_path, $orders );
 		if ( is_wp_error( $parsed_data ) ) {
 			return '<p class="iofxmlresults-error">' . esc_html( $parsed_data->get_error_message() ) . '</p>';
 		}
-		IOFXMLResults_DB::save_cached_data( $file_location, $parsed_data );
+		IOFXMLResults_DB::save_cached_data( $file_location, $parsed_data, $orders );
 	}
 
 	return IOFXMLResults_Renderer::render(
 		$parsed_data,
 		array(
+			'layout'       => $modern ? 'modern' : 'classic',
+			'xml_url'      => $modern && ! empty( $resolved['attachment_id'] ) ? wp_get_attachment_url( $resolved['attachment_id'] ) : '',
 			'show_results' => ! empty( $args['show_results'] ),
 			'show_splits'  => ! empty( $args['show_splits'] ),
 		)

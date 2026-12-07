@@ -58,6 +58,8 @@ Review a fixed-order page and a radio page side by side on desktop and at phone 
 
 **Checkpoint 4.** Both sets of reader tasks succeed with keyboard and touch. Two embeds on one page behave independently. Existing posts render without resaving, and the WordPress editor preview agrees with the published page. Review the two designs before promoting the refreshed layout.
 
+The [checkpoint 4 review packet](../tests/browser/README.md) contains the fixed-order and radio views on desktop and phone, reader checks, and browser test instructions.
+
 ### 5. Add optional Radio-Oracle data and assets
 
 Ship the XML-only path independently. In a separate increment, allow an editor to select a matching Radio-Oracle `public-results.json` attachment. Test it as a complete published results list for its event, including its categories, counts, labels, split places, points, and awards. This avoids a fragile row-by-row merge when entrants have no bib or share a name. For an unrelated, malformed, or incompatible companion, show the editor the problem and retain the usable XML view.

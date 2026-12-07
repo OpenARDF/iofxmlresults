@@ -1,0 +1,226 @@
+<?php
+/**
+ * Searchable XML results. Both the shortcode and the dynamic block use this view.
+ *
+ * @package IOFXMLResults
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
+
+	public static function results( array $data, array $args ) {
+		if ( ! $args['show_splits'] && ! $args['show_results'] ) {
+			return '';
+		}
+		$classes = $data['classes'];
+		$count   = array_sum( array_map( 'count', array_column( $classes, 'runners' ) ) );
+		$title   = $data['event_name'];
+		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
+		ob_start();
+		?>
+		<section class="iofxmlresults-modern alignwide" aria-label="<?php echo esc_attr( $title ); ?>">
+			<header class="iof-event-header">
+				<div><h2><?php echo esc_html( $title ); ?></h2>
+				<?php if ( '' !== $data['event_date'] ) : ?>
+					<time><?php echo esc_html( $data['event_date'] ); ?></time>
+				<?php endif; ?></div>
+				<?php if ( ! empty( $args['xml_url'] ) ) : ?>
+					<a class="iof-download" href="<?php echo esc_url( $args['xml_url'] ); ?>" download><?php esc_html_e( 'Download XML file', 'iofxmlresults' ); ?></a>
+				<?php endif; ?>
+			</header>
+			<dl class="iof-counts">
+				<div><dt><?php esc_html_e( 'Entrants', 'iofxmlresults' ); ?></dt><dd><?php echo (int) $count; ?></dd></div>
+				<div><dt><?php esc_html_e( 'Classes', 'iofxmlresults' ); ?></dt><dd><?php echo count( $classes ); ?></dd></div>
+			</dl>
+			<div class="iof-panel">
+				<div class="iof-panel-heading">
+					<h3><?php echo $args['show_results'] ? esc_html__( 'Results', 'iofxmlresults' ) : esc_html__( 'Split times', 'iofxmlresults' ); ?></h3>
+					<div class="iof-filter" hidden>
+						<input type="search" aria-label="<?php esc_attr_e( 'Filter results', 'iofxmlresults' ); ?>" placeholder="<?php esc_attr_e( 'Filter results', 'iofxmlresults' ); ?>">
+						<button type="button" class="iof-clear"><?php esc_html_e( 'Clear filter', 'iofxmlresults' ); ?></button>
+					</div>
+				</div>
+				<p class="iof-empty" role="status" hidden><?php esc_html_e( 'No matching results.', 'iofxmlresults' ); ?></p>
+				<?php foreach ( $classes as $class ) : ?>
+					<?php self::category( $class, $args, $si_droid ); ?>
+				<?php endforeach; ?>
+			</div>
+		</section>
+		<?php
+		return ob_get_clean();
+	}
+
+	private static function category( array $class, array $args, $si_droid ) {
+		$fixed = 'fixed' === $class['course_order'];
+		// A points column is meaningful only if this class has published score values.
+		$has_scores = (bool) array_filter( array_column( $class['runners'], 'scores' ) );
+		$columns = $args['show_results'] ? array( __( 'Place', 'iofxmlresults' ) ) : array();
+		$columns[] = __( 'Competitor', 'iofxmlresults' );
+		if ( $args['show_results'] ) {
+			$columns[] = __( 'Status', 'iofxmlresults' );
+			if ( $has_scores ) {
+				$columns[] = __( 'Points', 'iofxmlresults' );
+			}
+			$columns[] = __( 'Runtime', 'iofxmlresults' );
+			$columns[] = $fixed ? __( 'Behind', 'iofxmlresults' ) : __( 'Punch order', 'iofxmlresults' );
+		}
+		?>
+		<section class="iof-category" data-class-name="<?php echo esc_attr( $class['name'] ); ?>">
+			<h4><?php echo esc_html( $class['name'] ); ?> <span>(<?php echo count( $class['runners'] ); ?>)</span></h4>
+			<?php if ( $fixed && $class['number_of_controls'] ) : ?>
+				<p class="iof-course-meta"><?php
+					if ( $class['length_meters'] ) {
+						echo esc_html( self::format_km( $class['length_meters'] ) . ' km · ' );
+					}
+					printf( esc_html__( '%d controls', 'iofxmlresults' ), (int) $class['number_of_controls'] );
+				?></p>
+			<?php endif; ?>
+			<table class="iof-standings" aria-label="<?php echo esc_attr( $class['name'] ); ?>">
+				<thead><tr><?php foreach ( $columns as $column ) : ?><th scope="col"><?php echo esc_html( $column ); ?></th><?php endforeach; ?></tr></thead>
+				<tbody>
+				<?php foreach ( $class['runners'] as $runner ) : ?>
+					<tr class="iof-result">
+						<?php if ( $args['show_results'] ) : ?>
+							<?php self::cell( __( 'Place', 'iofxmlresults' ), $runner['position'] ); ?>
+						<?php endif; ?>
+						<td class="iof-competitor" data-label="<?php esc_attr_e( 'Competitor', 'iofxmlresults' ); ?>">
+							<span class="iof-static-name"><?php echo esc_html( $runner['name'] ); ?></span>
+							<?php if ( $args['show_splits'] ) : ?>
+								<button type="button" class="iof-expand" hidden><?php echo esc_html( $runner['name'] ); ?></button>
+							<?php endif; ?>
+							<?php if ( $args['show_results'] && '' !== $runner['club'] ) : ?><small><?php echo esc_html( $runner['club'] ); ?></small><?php endif; ?>
+							<?php if ( $args['show_results'] && '' !== $runner['bib'] ) : ?>
+								<small><?php printf( esc_html__( 'Bib %s', 'iofxmlresults' ), esc_html( $runner['bib'] ) ); ?></small>
+							<?php endif; ?>
+							<?php if ( $args['show_results'] && '' !== $runner['card'] ) : ?><small><?php printf( esc_html__( 'Card %s', 'iofxmlresults' ), esc_html( $runner['card'] ) ); ?></small><?php endif; ?>
+						</td>
+						<?php if ( $args['show_results'] ) : ?>
+							<?php self::cell( __( 'Status', 'iofxmlresults' ), 'OK' === $runner['status'] ? 'OK' : self::format_runner_result_time( $runner ) ); ?>
+							<?php if ( $has_scores ) : ?>
+								<td data-label="<?php esc_attr_e( 'Points', 'iofxmlresults' ); ?>"><?php
+								if ( ! $runner['scores'] ) {
+									echo '–';
+								}
+								foreach ( self::display_scores( $runner['scores'], $si_droid ) as $score ) {
+									$label = null === $score['type'] ? $score['value'] : $score['type'] . ' ' . $score['value'];
+									echo '<span class="iof-score">' . esc_html( $label ) . '</span>';
+								}
+								?></td>
+							<?php endif; ?>
+							<?php self::cell( __( 'Runtime', 'iofxmlresults' ), self::time( $runner['time_sec'] ) ); ?>
+							<?php if ( $fixed ) : ?>
+								<?php self::cell( __( 'Behind', 'iofxmlresults' ), $runner['behind_sec'] > 0 ? '+' . self::time( $runner['behind_sec'] ) : null ); ?>
+							<?php else : ?>
+								<?php $codes = array_map( static function ( $index ) use ( $runner ) { return $runner['splits'][ $index ]['code']; }, $runner['punch_order'] ); ?>
+								<?php self::cell( __( 'Punch order', 'iofxmlresults' ), $codes ? implode( ' → ', $codes ) : null ); ?>
+							<?php endif; ?>
+						<?php endif; ?>
+					</tr>
+					<?php if ( $args['show_splits'] ) : ?>
+						<tr class="iof-detail"><td colspan="<?php echo count( $columns ); ?>">
+							<?php self::runner_splits( $runner, $fixed ); ?>
+						</td></tr>
+					<?php endif; ?>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+			<?php if ( $fixed && $args['show_splits'] && $class['controls'] ) : ?>
+				<div class="iof-comparison iofxmlresults-container"><h5><?php esc_html_e( 'Course comparison', 'iofxmlresults' ); ?></h5>
+				<?php self::render_splits_section( '', '', array( $class ), false ); ?></div>
+			<?php endif; ?>
+		</section>
+		<?php
+	}
+
+	/**
+	 * SI-Droid's native standings subtract Penalty from Score. Keep both source
+	 * fields. Other exporters can use the same labels with different meanings.
+	 */
+	private static function display_scores( array $scores, $si_droid ) {
+		if ( ! $si_droid || 2 !== count( $scores ) ) {
+			return $scores;
+		}
+		$values = array_column( $scores, 'value', 'type' );
+		if ( ! isset( $values['Score'], $values['Penalty'] ) ) {
+			return $scores;
+		}
+		$options = array( 'options' => array( 'min_range' => 0 ) );
+		$gross   = filter_var( $values['Score'], FILTER_VALIDATE_INT, $options );
+		$penalty = filter_var( $values['Penalty'], FILTER_VALIDATE_INT, $options );
+		// Outside the verified scoring convention, leave the original fields visible.
+		if ( false !== $gross && false !== $penalty && $penalty <= $gross ) {
+			array_unshift( $scores, array( 'type' => __( 'Net', 'iofxmlresults' ), 'value' => $gross - $penalty ) );
+		}
+		return $scores;
+	}
+
+	private static function cell( $label, $value ) {
+		printf( '<td data-label="%s">%s</td>', esc_attr( $label ), esc_html( null === $value ? '–' : (string) $value ) );
+	}
+
+	/** Long races use hours. Preserve exported fractions without binary rounding artifacts. */
+	private static function time( $value ) {
+		if ( null === $value ) {
+			return null;
+		}
+		$whole = (int) $value;
+		$base  = $whole < 3600 ? self::format_seconds( $whole ) : sprintf( '%d:%02d:%02d', intdiv( $whole, 3600 ), intdiv( $whole % 3600, 60 ), $whole % 60 );
+		$fraction = rtrim( explode( '.', number_format( $value, 9, '.', '' ) )[1], '0' );
+		return '' === $fraction ? $base : $base . '.' . $fraction;
+	}
+
+	private static function runner_splits( array $runner, $fixed ) {
+		$start  = __( 'Start', 'iofxmlresults' );
+		$finish = __( 'Finish', 'iofxmlresults' );
+		$rows   = array();
+		if ( $fixed ) {
+			$from = $start;
+			foreach ( $runner['legs'] as $i => $leg ) {
+				$split = $runner['splits'][ $leg['split_index'] ];
+				$to = ( $i + 1 ) . ' (' . $split['code'] . ')';
+				$rows[] = array( $from, $to, $split['status'], $leg['leg'], $split['time_sec'], $leg['leg_rank'] ?? null );
+				$from = $to;
+			}
+			if ( null !== $runner['finish_cum'] ) {
+				$rows[] = array( $from, $finish, '–', $runner['finish_leg'], $runner['finish_cum'], $runner['finish_leg_rank'] ?? null );
+			}
+			foreach ( $runner['splits'] as $split ) {
+				if ( 'Additional' === $split['status'] ) {
+					$rows[] = array( null, $split['code'], $split['status'], null, $split['time_sec'], null );
+				}
+			}
+		} else {
+			foreach ( $runner['directed_legs'] as $leg ) {
+				$from = null === $leg['from_split'] ? $start : $runner['splits'][ $leg['from_split'] ]['code'];
+				$to   = null === $leg['to_split'] ? null : $runner['splits'][ $leg['to_split'] ];
+				$rows[] = array( $from, $to['code'] ?? $finish, $to['status'] ?? '–', $leg['seconds'], null === $to ? $runner['finish_cum'] : $to['time_sec'], $leg['rank'] );
+			}
+			// Missing XML records occupy no observed leg. Keep them visible without inventing a predecessor.
+			foreach ( $runner['splits'] as $split ) {
+				if ( 'Missing' === $split['status'] ) {
+					$rows[] = array( null, $split['code'], 'Missing', null, null, null );
+				}
+			}
+		}
+		if ( ! $rows ) {
+			echo '<p>' . esc_html__( 'No split details available.', 'iofxmlresults' ) . '</p>';
+			return;
+		}
+		$labels = array( __( 'From', 'iofxmlresults' ), __( 'Control', 'iofxmlresults' ), __( 'Status', 'iofxmlresults' ), __( 'Leg time', 'iofxmlresults' ), __( 'Total', 'iofxmlresults' ), __( 'Leg place', 'iofxmlresults' ) );
+		?>
+		<table class="iof-leg-table"><caption><?php printf( esc_html__( 'Splits for %s', 'iofxmlresults' ), esc_html( $runner['name'] ) ); ?></caption>
+			<thead><tr><?php foreach ( $labels as $label ) : ?><th scope="col"><?php echo esc_html( $label ); ?></th><?php endforeach; ?></tr></thead>
+			<tbody><?php foreach ( $rows as $row ) : ?><tr><?php
+				$row[3] = self::time( $row[3] );
+				$row[4] = self::time( $row[4] );
+				foreach ( $row as $index => $value ) {
+					self::cell( $labels[ $index ], $value );
+				}
+			?></tr><?php endforeach; ?></tbody>
+		</table>
+		<?php
+	}
+}
