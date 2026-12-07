@@ -50,6 +50,8 @@ Write the ranking examples by hand before changing the calculation. On a prescri
 
 **Checkpoint 3.** The same directed leg receives comparable places even when runners reach it at different points in the race. A reversed leg, a different class, or a different prescribed visit cannot affect that rank. Document any difference between XML-only results and Radio-Oracle’s richer split data in the fixture expectations. [Radio-Oracle leg identity and ranking](https://github.com/OpenARDF/Radio-Oracle/blob/6b1f4c97f7c37be17f96b9fb64467587818519bc/shared/src/commonMain/kotlin/org/openardf/radiooracle/shared/files/SplitResultExports.kt#L58)
 
+The parser now supports both course orders. The Score-O fixture gives places **1, 1, 3** for 31 → 42, and all eight published Eno routes have matching leg times. The XML alone leaves the place blank on the three arrivals marked `Additional`. The WordPress course-order choice and display follow in checkpoint 4. [Fixture comparisons](../tests/baseline/README.md#checkpoint-3-ranking-expectations)
+
 ### 4. Build and review both displays in WordPress
 
 Start with failing browser tests for searching, clearing a filter, opening splits by keyboard or tap, and showing an empty search result. Check that filtering preserves the original places and that clearing it restores every competitor. Reuse one server-side rendering path for the block and shortcode. Scope styles, IDs, and event handlers to each embed. Preserve meaningful output with JavaScript disabled. Honor all four combinations of the existing results and splits switches, including splits-only pages. Keep the per-course cumulative toggle in the comparison table.
