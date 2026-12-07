@@ -43,11 +43,13 @@ function check_fixed_leg_rankings() {
 	assert_same( array( 2, 3, 1 ), array( $r[0]['legs'][1]['leg_rank'], $r[1]['legs'][1]['leg_rank'], $r[3]['legs'][1]['leg_rank'] ), 'First 31 to 42 ranks D (18), A (20), B (30) in its own column' );
 	assert_same( null, $r[2]['legs'][2]['leg_rank'] ?? null, 'The leg following a missing prescribed visit has no place' );
 	assert_same( null, $r[3]['finish_leg_rank'] ?? null, 'A finish from the first 42 cannot compete with a finish from the second 42' );
-	assert_same( 83, $fixed['ideal_total'], 'Loop ideal uses 10 + 18 + 30 + 15 + 10 across five prescribed legs' );
+	assert_same( 78, $fixed['ideal_total'], 'Loop ideal uses 10 + 18 + 30 + 15 + 5, including C’s valid last 42 to finish' );
 
 	$mixed = ranking_test_event( $loop . $loop, array( 1 => 'any' ) )['classes'];
 	assert_same( $fixed, $mixed[0], 'Selecting any order in another class leaves this fixed course intact' );
 	assert_same( null, $mixed[1]['ideal_total'], 'A selected any-order class has no ideal even if everyone takes the same route' );
+	$partial = ranking_test_class( 'Incomplete', array( 'Only' => array( 'MissingPunch', 90, array( array( '31', 20 ) ) ) ), 4 );
+	assert_same( null, ranking_test_event( $partial )['classes'][0]['ideal_total'], 'A one-control fragment cannot establish an ideal for a declared four-visit course' );
 }
 
 // Translate source references only for comparison with the independently named
@@ -112,4 +114,32 @@ function check_uncertain_leg_rankings() {
 	assert_same( array( '31', '32', 25, 3 ), ranked_route( $r[1] )[1] ?? null, 'A DNF can rank a valid observed leg before retiring' );
 	assert_same( 2, count( ranked_route( $r[1] ) ), 'No finish time means no observed finish leg' );
 	assert_same( array( '32', 'Finish', null, null ), ranked_route( $r[2] )[2] ?? null, 'A negative interval cannot earn a finish rank' );
+
+	$ties = ranking_test_class( 'Clock resolution', array(
+		'A' => array( 'OK', 2, array( array( 'Start', 0.1 ), array( 'Finish', 0.3 ) ) ),
+		'B' => array( 'OK', 2, array( array( 'Start', 0.2 ), array( 'Finish', 0.4 ) ) ),
+		'C' => array( 'OK', 2, array( array( 'Start', 0.1 ), array( 'Finish', 0.5 ) ) ),
+		'D' => array( 'OK', 10, array( array( 'X', 1 ), array( 'Y', 1 ), array( 'Z', 3 ), array( 'W', 4 ) ) ),
+	) );
+	$r = ranking_test_event( $ties, array( 0 => 'any' ) )['classes'][0]['runners'];
+	$second_legs = array_column( array_column( $r, 'directed_legs' ), 1 );
+	assert_same( array( 1, 1, 3, null ), array_column( $second_legs, 'rank' ), 'Equal decimal intervals tie despite binary subtraction, a slower traversal takes third' );
+	assert_same( array( null, null, null, 1, 1 ), array_column( $r[3]['directed_legs'], 'rank' ), 'Equal-time distinct controls have unresolved physical order, so adjacent directed ranks resume at Z to W' );
+	assert_same( array( 1, 1, 3 ), array( $r[0]['directed_legs'][0]['rank'], $r[0]['directed_legs'][1]['rank'], $r[0]['directed_legs'][2]['rank'] ), 'Control codes named Start and Finish remain distinct from synthetic endpoints' );
+
+	$loop = ranking_test_class( 'Repeated traversals', array(
+		'A' => array( 'OK', 10, array( array( '31', 0.5 ), array( '42', 1.5 ), array( '31', 2 ), array( '42', 4 ) ) ),
+		'B' => array( 'OK', 10, array( array( '31', 2 ), array( '42', 3 ) ) ),
+	) );
+	$r = ranking_test_event( $loop, array( 0 => 'any' ) )['classes'][0]['runners'];
+	assert_same( array( 1, 3, 1 ), array( $r[0]['directed_legs'][1]['rank'], $r[0]['directed_legs'][3]['rank'], $r[1]['directed_legs'][1]['rank'] ), 'Any-order ranks every valid traversal even when a runner repeats the same directed leg' );
+	assert_same( $r, json_decode( json_encode( $r ), true ), 'Fractional timestamps with a whole-second difference survive a JSON round trip' );
+	$partial = ranking_test_class( 'Partial results', array(
+		'Active' => array( 'Active', 15, array( array( '31', 10 ) ) ),
+		'Retired' => array( 'DidNotFinish', 20, array( array( '31', 12 ) ) ),
+		'No splits' => array( 'OK', 20, array() ),
+	) );
+	$r = ranking_test_event( $partial, array( 0 => 'any' ) )['classes'][0]['runners'];
+	assert_same( array( 1, 1 ), array( count( ranked_route( $r[0] ) ), count( ranked_route( $r[1] ) ) ), 'An interim or retired runtime alone does not establish a finish visit' );
+	assert_same( array( 'Start', 'Finish', 20, null ), ranked_route( $r[2] )[0] ?? null, 'A finish time without any observed controls cannot prove a comparable direct route' );
 }

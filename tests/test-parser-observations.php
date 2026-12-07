@@ -108,6 +108,10 @@ function check_parser_cache( array $data ) {
 	// A developer updating the parser can have old rows under the same plugin version.
 	$wpdb->json = '{"event_name":"Cached event","event_date":"","classes":[]}';
 	assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'Legacy cache row triggers a reparse from XML' );
+	$previous_format = $data;
+	$previous_format['data_format'] = 2;
+	$wpdb->json = json_encode( $previous_format );
+	assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'A checkpoint 2 cache row with positional rankings triggers a reparse' );
 	$wpdb->json = json_encode( $data );
 	assert_same( $data, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'All new fixed-order fields survive a warm cache read' );
 	$wpdb = $original_wpdb;
