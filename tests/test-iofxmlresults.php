@@ -197,5 +197,8 @@ check_radio_leg_rankings();
 check_uncertain_leg_rankings();
 check_in_progress_finish();
 
+require_once __DIR__ . '/test-publication.php';
+check_radio_publication();
+
 echo sprintf( "Tests finished: %d passed, %d failed.\n", $passed, $failed );
 exit( $failed > 0 ? 1 : 0 );

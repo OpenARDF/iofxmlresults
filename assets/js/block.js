@@ -11,6 +11,31 @@
 	var Placeholder = components.Placeholder;
 	var ServerSideRender = serverSideRender.ServerSideRender || serverSideRender.default || serverSideRender;
 
+	// Store Media Library IDs so a changed URL or a removed file is resolved at render time.
+	function AttachmentPicker( props ) {
+		var multiple = !! props.multiple;
+		var ids = multiple ? props.value : ( props.value ? [ props.value ] : [] );
+		var files = window.wp.data.useSelect( function ( select ) {
+			return ids.map( function ( id ) {
+				var media = select( 'core' ).getMedia( id );
+				return media && media.source_url ? media.source_url.split( '/' ).pop() : '#' + id;
+			} ).join( ', ' );
+		}, [ ids.join( ',' ) ] );
+		return el( MediaUploadCheck, {}, el( MediaUpload, {
+			value: props.value, multiple: multiple, allowedTypes: props.types,
+			onSelect: function ( media ) {
+				props.onChange( multiple ? media.map( function ( item ) { return item.id; } ) : media.id );
+			},
+			render: function ( dialog ) {
+				return el( 'div', { style: { marginBottom: '14px' } },
+					el( Button, { variant: 'secondary', onClick: dialog.open }, props.selectLabel ),
+					files && el( 'p', {}, files ),
+					files && el( Button, { variant: 'link', onClick: function () { props.onChange( multiple ? [] : 0 ); } }, props.removeLabel )
+				);
+			}
+		} ) );
+	}
+
 	blocks.registerBlockType( 'iofxmlresults/results', {
 		title: __( 'IOF XML Results', 'iofxmlresults' ),
 		icon: 'list-view',
@@ -19,6 +44,11 @@
 			layout: { type: 'string', default: 'classic' },
 			courseOrder: { type: 'string', default: 'fixed' },
 			classOrders: { type: 'string', default: '' },
+			publicationId: { type: 'number', default: 0 },
+			printableId: { type: 'number', default: 0 },
+			pdfId: { type: 'number', default: 0 },
+			csvId: { type: 'number', default: 0 },
+			diagramIds: { type: 'array', default: [] },
 			attachmentId: {
 				type: 'number',
 				default: 0
@@ -44,20 +74,30 @@
 			var attributes = props.attributes;
 			var blockProps = useBlockProps();
 
+			var emptyFiles = { publicationId: 0, printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
 			function onSelectMedia( media ) {
-				props.setAttributes( {
+				props.setAttributes( Object.assign( {}, media.id === attributes.attachmentId ? {} : emptyFiles, {
 					attachmentId: media.id || 0,
 					fileUrl: media.url || '',
 					fileName: media.filename || media.title || ''
-				} );
+				} ) );
 			}
 
 			function onClearMedia() {
-				props.setAttributes( {
+				props.setAttributes( Object.assign( {}, emptyFiles, {
 					attachmentId: 0,
 					fileUrl: '',
 					fileName: ''
-				} );
+				} ) );
+			}
+
+			function picker( key, types, selectLabel, removeLabel, multiple ) {
+				return el( AttachmentPicker, { value: attributes[ key ], types: types, selectLabel: selectLabel,
+					removeLabel: removeLabel, multiple: multiple, onChange: function ( value ) {
+						var change = {};
+						change[ key ] = value;
+						props.setAttributes( change );
+					} } );
 			}
 
 			var inspector = el(
@@ -140,6 +180,14 @@
 							props.setAttributes( { showSplits: val } );
 						}
 					} )
+				),
+				attributes.layout === 'modern' && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: true },
+					el( 'p', {}, __( 'Choose files for the same event as the XML. A matching public results JSON supplies the published standings and splits.', 'iofxmlresults' ) ),
+					picker( 'publicationId', [ 'application/json' ], __( 'Select public results JSON', 'iofxmlresults' ), __( 'Remove public results JSON', 'iofxmlresults' ) ),
+					picker( 'printableId', [ 'text/html' ], __( 'Select printable HTML', 'iofxmlresults' ), __( 'Remove printable HTML', 'iofxmlresults' ) ),
+					picker( 'pdfId', [ 'application/pdf' ], __( 'Select split results PDF', 'iofxmlresults' ), __( 'Remove split results PDF', 'iofxmlresults' ) ),
+					picker( 'csvId', [ 'text/csv' ], __( 'Select split results CSV', 'iofxmlresults' ), __( 'Remove split results CSV', 'iofxmlresults' ) ),
+					picker( 'diagramIds', [ 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif' ], __( 'Select course diagrams', 'iofxmlresults' ), __( 'Remove course diagrams', 'iofxmlresults' ), true )
 				)
 			);
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Searchable XML results. Both the shortcode and the dynamic block use this view.
+ * Searchable XML and Radio-Oracle results. Both the shortcode and the dynamic block use this view.
  *
  * @package IOFXMLResults
  */
@@ -15,13 +15,15 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		if ( ! $args['show_splits'] && ! $args['show_results'] ) {
 			return '';
 		}
-		$classes = $data['classes'];
+		$publication = $args['publication'] ?? null;
+		$classes = $publication ? array_map( array( self::class, 'published_category' ), $publication->categories ) : $data['classes'];
 		$count   = array_sum( array_map( 'count', array_column( $classes, 'runners' ) ) );
 		$title   = $data['event_name'];
 		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
 		ob_start();
 		?>
 		<section class="iofxmlresults-modern alignwide" aria-label="<?php echo esc_attr( $title ); ?>">
+			<?php if ( $publication ) : ?><iof-published-results><?php endif; ?>
 			<header class="iof-event-header">
 				<div><h2><?php echo esc_html( $title ); ?></h2>
 				<?php if ( '' !== $data['event_date'] ) : ?>
@@ -32,9 +34,20 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				<?php endif; ?>
 			</header>
 			<dl class="iof-counts">
-				<div><dt><?php esc_html_e( 'Entrants', 'iofxmlresults' ); ?></dt><dd><?php echo (int) $count; ?></dd></div>
-				<div><dt><?php esc_html_e( 'Classes', 'iofxmlresults' ); ?></dt><dd><?php echo count( $classes ); ?></dd></div>
+				<div><dt><?php echo $publication ? esc_html__( 'Published results', 'iofxmlresults' ) : esc_html__( 'Entrants', 'iofxmlresults' ); ?></dt><dd><?php echo (int) $count; ?></dd></div>
+				<div><dt><?php echo $publication ? esc_html__( 'Categories', 'iofxmlresults' ) : esc_html__( 'Classes', 'iofxmlresults' ); ?></dt><dd><?php echo count( $classes ); ?></dd></div>
 			</dl>
+			<?php if ( ! empty( $publication->publicationNotice ) ) : ?>
+				<p class="iof-publication-notice"><?php echo esc_html( $publication->publicationNotice ); ?></p>
+			<?php endif; ?>
+			<?php if ( ! empty( $args['assets'] ) ) : ?>
+				<nav class="iof-artifacts" aria-label="<?php esc_attr_e( 'Event files', 'iofxmlresults' ); ?>">
+				<?php foreach ( $args['assets'] as $asset ) : ?>
+					<a href="<?php echo esc_url( $asset['url'] ); ?>"><?php if ( $asset['image'] ) : ?>
+						<img src="<?php echo esc_url( $asset['url'] ); ?>" alt="" loading="lazy">
+					<?php endif; ?><?php echo esc_html( $asset['label'] ); ?></a>
+				<?php endforeach; ?></nav>
+			<?php endif; ?>
 			<div class="iof-panel">
 				<div class="iof-panel-heading">
 					<h3><?php echo $args['show_results'] ? esc_html__( 'Results', 'iofxmlresults' ) : esc_html__( 'Split times', 'iofxmlresults' ); ?></h3>
@@ -44,19 +57,67 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 					</div>
 				</div>
 				<p class="iof-empty" role="status" hidden><?php esc_html_e( 'No matching results.', 'iofxmlresults' ); ?></p>
+				<?php if ( $publication && 0 === $count ) : ?>
+					<p><?php esc_html_e( 'No published results yet.', 'iofxmlresults' ); ?></p>
+				<?php endif; ?>
 				<?php foreach ( $classes as $class ) : ?>
 					<?php self::category( $class, $args, $si_droid ); ?>
 				<?php endforeach; ?>
 			</div>
+			<?php if ( $args['show_results'] && isset( $publication->awards ) ) { self::awards( $publication->awards ); } ?>
+			<?php if ( $publication ) : ?></iof-published-results><?php endif; ?>
 		</section>
 		<?php
 		return ob_get_clean();
 	}
 
+	/** Map only the publication's own rows into the common table and disclosure controls. */
+	private static function published_category( $category ) {
+		$runners = array();
+		foreach ( $category->results as $row ) {
+			$runners[] = array(
+				'name' => $row->competitor, 'position' => $row->place, 'bib' => $row->bib,
+				'club' => '', 'card' => '', 'status' => $row->status, 'published' => $row,
+			);
+		}
+		return array( 'name' => ! empty( $category->heading ) ? $category->heading : $category->name, 'course_order' => 'published', 'runners' => $runners );
+	}
+
+	private static function awards( $awards ) {
+		$groups = array( 'usaAwards' => __( 'National awards', 'iofxmlresults' ), 'region2Awards' => __( 'Region 2 awards', 'iofxmlresults' ) );
+		$fields = array(
+			'awardLevel' => __( 'Award', 'iofxmlresults' ), 'awardPlace' => __( 'Award place', 'iofxmlresults' ),
+			'overallPlace' => __( 'Overall place', 'iofxmlresults' ), 'competitor' => __( 'Competitor', 'iofxmlresults' ),
+			'club' => __( 'Club', 'iofxmlresults' ), 'personId' => __( 'Person ID', 'iofxmlresults' ),
+			'points' => __( 'Points', 'iofxmlresults' ), 'runtime' => __( 'Runtime', 'iofxmlresults' ),
+		);
+		foreach ( $groups as $key => $title ) {
+			$categories = array_filter( $awards->$key, static function ( $category ) { return ! empty( $category->winners ); } );
+			if ( ! $categories ) {
+				continue;
+			}
+			?>
+			<section class="iof-panel iof-awards"><h3><?php echo esc_html( $title ); ?></h3>
+			<?php foreach ( $categories as $category ) : ?>
+				<h4><?php echo esc_html( $category->name ); ?></h4>
+				<table class="iof-standings" aria-label="<?php echo esc_attr( $title . ' — ' . $category->name ); ?>">
+					<thead><tr><?php foreach ( $fields as $label ) : ?><th scope="col"><?php echo esc_html( $label ); ?></th><?php endforeach; ?></tr></thead>
+					<tbody><?php foreach ( $category->winners as $winner ) : ?><tr class="iof-award-row"><?php
+						foreach ( $fields as $field => $label ) {
+							self::cell( $label, $winner->$field );
+						}
+					?></tr><?php endforeach; ?></tbody>
+				</table>
+			<?php endforeach; ?></section>
+			<?php
+		}
+	}
+
 	private static function category( array $class, array $args, $si_droid ) {
 		$fixed = 'fixed' === $class['course_order'];
-		// A points column is meaningful only if this class has published score values.
-		$has_scores = (bool) array_filter( array_column( $class['runners'], 'scores' ) );
+		// The publication defines a points column. XML supplies one only for classes with scores.
+		$published = 'published' === $class['course_order'];
+		$has_scores = $published || (bool) array_filter( array_column( $class['runners'], 'scores' ) );
 		$columns = $args['show_results'] ? array( __( 'Place', 'iofxmlresults' ) ) : array();
 		$columns[] = __( 'Competitor', 'iofxmlresults' );
 		if ( $args['show_results'] ) {
@@ -98,8 +159,10 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 							<?php if ( $args['show_results'] && '' !== $runner['card'] ) : ?><small><?php printf( esc_html__( 'Card %s', 'iofxmlresults' ), esc_html( $runner['card'] ) ); ?></small><?php endif; ?>
 						</td>
 						<?php if ( $args['show_results'] ) : ?>
-							<?php self::cell( __( 'Status', 'iofxmlresults' ), 'OK' === $runner['status'] ? 'OK' : self::format_runner_result_time( $runner ) ); ?>
-							<?php if ( $has_scores ) : ?>
+							<?php self::cell( __( 'Status', 'iofxmlresults' ), $published ? $runner['status'] : ( 'OK' === $runner['status'] ? 'OK' : self::format_runner_result_time( $runner ) ) ); ?>
+							<?php if ( $published ) : ?>
+								<?php self::cell( __( 'Points', 'iofxmlresults' ), $runner['published']->points ); ?>
+							<?php elseif ( $has_scores ) : ?>
 								<td data-label="<?php esc_attr_e( 'Points', 'iofxmlresults' ); ?>"><?php
 								if ( ! $runner['scores'] ) {
 									echo '–';
@@ -110,8 +173,10 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 								}
 								?></td>
 							<?php endif; ?>
-							<?php self::cell( __( 'Runtime', 'iofxmlresults' ), self::time( $runner['time_sec'] ) ); ?>
-							<?php if ( $fixed ) : ?>
+							<?php self::cell( __( 'Runtime', 'iofxmlresults' ), $published ? $runner['published']->runtime : self::time( $runner['time_sec'] ) ); ?>
+							<?php if ( $published ) : ?>
+								<?php self::cell( __( 'Punch order', 'iofxmlresults' ), $runner['published']->punches ); ?>
+							<?php elseif ( $fixed ) : ?>
 								<?php self::cell( __( 'Behind', 'iofxmlresults' ), $runner['behind_sec'] > 0 ? '+' . self::time( $runner['behind_sec'] ) : null ); ?>
 							<?php else : ?>
 								<?php $codes = array_map( static function ( $index ) use ( $runner ) { return $runner['splits'][ $index ]['code']; }, $runner['punch_order'] ); ?>
@@ -176,7 +241,11 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		$start  = __( 'Start', 'iofxmlresults' );
 		$finish = __( 'Finish', 'iofxmlresults' );
 		$rows   = array();
-		if ( $fixed ) {
+		if ( isset( $runner['published'] ) ) {
+			foreach ( $runner['published']->splits as $split ) {
+				$rows[] = array( $split->from, $split->control, $split->status, $split->legTime, $split->cumulativeTime, '' === $split->legPlace ? null : $split->legPlace );
+			}
+		} elseif ( $fixed ) {
 			$from = $start;
 			foreach ( $runner['legs'] as $i => $leg ) {
 				$split = $runner['splits'][ $leg['split_index'] ];
@@ -214,8 +283,10 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		<table class="iof-leg-table"><caption><?php printf( esc_html__( 'Splits for %s', 'iofxmlresults' ), esc_html( $runner['name'] ) ); ?></caption>
 			<thead><tr><?php foreach ( $labels as $label ) : ?><th scope="col"><?php echo esc_html( $label ); ?></th><?php endforeach; ?></tr></thead>
 			<tbody><?php foreach ( $rows as $row ) : ?><tr><?php
-				$row[3] = self::time( $row[3] );
-				$row[4] = self::time( $row[4] );
+				if ( ! isset( $runner['published'] ) ) {
+					$row[3] = self::time( $row[3] );
+					$row[4] = self::time( $row[4] );
+				}
 				foreach ( $row as $index => $value ) {
 					self::cell( $labels[ $index ], $value );
 				}

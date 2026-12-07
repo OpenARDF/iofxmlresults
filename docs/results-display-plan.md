@@ -68,6 +68,8 @@ Offer the original XML download when there is a public attachment URL. Link prin
 
 **Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
 
+The [paired Eno reader tests](../tests/test-publication.php) and [WordPress browser checks](../tests/browser/results.test.cjs) compare every published standing and split with the source, exercise the XML fallback and editor diagnostic, and open the selected artifacts. The [editor instructions](../README.md#optional-radio-oracle-publication) describe file selection and matching.
+
 ### 6. Rehearse upgrade and rollback
 
 On staging, install v1.1.0, create a shortcode page and a block page, and warm the cache. Upgrade using the candidate plugin ZIP. Exercise old pages, new fixed-order and any-order embeds, Media Library selection by ID and uploads URL, and editor previews. Cover the documented WordPress 5.8 minimum and a current WordPress version on compatible PHP versions. Try a classic theme and a block theme, and run the core interactions in Chromium, Firefox, and WebKit. Compare cold and warm results, replace a file at the same path, then restore the previous version and reopen the original pages. Include a larger event to measure page load and search responsiveness against the captured baseline.

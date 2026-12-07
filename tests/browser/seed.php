@@ -48,3 +48,5 @@ $native = file_get_contents( __DIR__ . '/../fixtures/si-droid-score/results.xml'
 results_page( 'tablet-score', results_block( browser_fixture( 'tablet-score.xml', $native ), array( 'courseOrder' => 'any' ) ) );
 $unknown = str_replace( 'SI-Droid Event 1.17.1', 'Other exporter', $native );
 results_page( 'other-score', results_block( browser_fixture( 'other-score.xml', $unknown ), array( 'courseOrder' => 'any' ) ) );
+
+require __DIR__ . '/seed-publication.php';
