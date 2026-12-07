@@ -1,0 +1,74 @@
+# Results display implementation plan
+
+Give WordPress readers the search, category tables, and expandable competitor rows used on Radio-Oracle’s published race pages. Give conventional point-to-point events an equally deliberate design, including the ability to compare every runner at the same control. Keep the Media Library, Gutenberg block, and shortcode as the publishing workflow.
+
+## What readers should get
+
+| | Regular point-to-point orienteering | Score-O and radio orienteering |
+| --- | --- | --- |
+| Standings | Class, course length and control count above a compact table. Emphasize place, competitor, club, time, and time behind. Keep card number available. | Category standings with place, competitor, status, runtime, and punch order. Show bib, points, and transmitter labels when supplied. Respect the exported standings and scoring. |
+| Splits | Offer a course-wide comparison with numbered controls, leg and cumulative times, ranks, finish leg, and ideal time. Also let readers expand one runner on a small screen. | Expand a runner to see their own route, punch status, leg time, total time, and place on each comparable leg. A course-wide ideal time only makes sense for a common prescribed route. |
+| Presentation | Both use the same event header, readable typography, summary counts, search, keyboard controls, and responsive styling. Use control codes and orienteering terminology. | Use the published Eno 2m race page as the visual reference. Display publication status, awards, diagrams, and downloads when their sources are available. |
+
+**Proposed compatibility policy.** Existing embeds keep their current presentation. Introduce the refreshed display as an editor choice in the same block and shortcode. Treat layout, course order, and scoring as separate decisions. If a file leaves the course order ambiguous, let the editor choose fixed or competitor-selected order, with a class override for mixed events. Keep XML sufficient for both displays. A change to the default for new embeds is a later decision based on the visual review.
+
+## Implementation and checkpoints
+
+### 1. Establish baselines before changing production code
+
+Run `php tests/test-iofxmlresults.php` against the v1.1.0 baseline. Put it on pull requests as well as in the release workflow. Exercise the documented PHP minimum (7.4) and the release workflow’s PHP 8.4 with SimpleXML. Capture standings, splits, and desktop and phone views from a real WordPress page using the existing three-class fixture. Keep useful exact assertions for the current renderer and add semantic assertions that the refreshed view can share.
+
+Add a small anonymized Score-O example with independently calculated scores, penalties and tied results. Make a paired radio example from Eno’s XML and public JSON. If Mihai’s SI-Droid XML and two generated HTML reports become available, use them as an independent comparison. List new XML fixtures explicitly in Git so the repository’s `*.xml` ignore rule cannot silently omit them.
+
+**Checkpoint 1.** A fresh checkout runs the existing suite in CI. Record the expected values in the fixture matrix below and review them before implementing the matching behavior. Keep screenshots of the old display and the Radio-Oracle reference.
+
+### 2. Preserve what the file actually says
+
+Write failing parser tests first. Extend the existing parser to retain each runner’s control codes, original sequence, cumulative times, and missing or additional status alongside the data used by the existing tables. Preserve prescribed visits separately from observed punches. An exporter can place additional punches at the end of the XML even when their timestamps put them mid-race. Missing controls can have no timestamp at all. Test both conventions, plus equal timestamps and a first-listed runner with incomplete splits.
+
+Read published place, status, time, and explicit score fields when available. Keep zero distinct from absent. Document which source supplied points and how it represents penalties. Preserve official places and ties even when a shorter run or a greater number of punches would suggest a different order.
+
+**Checkpoint 2.** Parser tests reproduce each runner’s ordered observations and the exported standings. All baseline fixed-order values still pass. Rendering changes can now be reviewed independently of parsing.
+
+### 3. Prove leg comparisons for both course types
+
+Write the ranking examples by hand before changing the calculation. On a prescribed course, distinguish repeated visits to the same control and repeated instances of the same physical leg. For competitor-selected order, compare valid legs within a class by both endpoints and direction. Include start and finish as distinct endpoints. Preserve missing, additional, and duplicate records for display. Test which legs are rankable when a time, endpoint, or punch status is uncertain. Use the cumulative and ideal-time comparisons only where the prescribed sequence supports them.
+
+**Checkpoint 3.** The same directed leg receives comparable places even when runners reach it at different points in the race. A reversed leg, a different class, or a different prescribed visit cannot affect that rank. Document any difference between XML-only results and Radio-Oracle’s richer split data in the fixture expectations. [Radio-Oracle leg identity and ranking](https://github.com/OpenARDF/Radio-Oracle/blob/6b1f4c97f7c37be17f96b9fb64467587818519bc/shared/src/commonMain/kotlin/org/openardf/radiooracle/shared/files/SplitResultExports.kt#L58)
+
+### 4. Build and review both displays in WordPress
+
+Start with failing browser tests for searching, clearing a filter, opening splits by keyboard or tap, and showing an empty search result. Check that filtering preserves the original places and that clearing it restores every competitor. Reuse one server-side rendering path for the block and shortcode. Scope styles, IDs, and event handlers to each embed. Preserve meaningful output with JavaScript disabled. Honor all four combinations of the existing results and splits switches, including splits-only pages. Keep the per-course cumulative toggle in the comparison table.
+
+Review a fixed-order page and a radio page side by side on desktop and at phone width. On the fixed-order page, try finding the winner, comparing two runners at control 7, and following one runner through the finish. On the radio page, find a competitor and compare a leg run in different visit positions. Check long names, visible focus, readable headings, contrast, zoom, and horizontal scrolling confined to the wide comparison table. Save reviewed screenshots for both pages.
+
+**Checkpoint 4.** Both sets of reader tasks succeed with keyboard and touch. Two embeds on one page behave independently. Existing posts render without resaving, and the WordPress editor preview agrees with the published page. Review the two designs before promoting the refreshed layout.
+
+### 5. Add optional Radio-Oracle data and assets
+
+Ship the XML-only path independently. In a separate increment, allow an editor to select a matching Radio-Oracle `public-results.json` attachment. Test it as a complete published results list for its event, including its categories, counts, labels, split places, points, and awards. This avoids a fragile row-by-row merge when entrants have no bib or share a name. For an unrelated, malformed, or incompatible companion, show the editor the problem and retain the usable XML view.
+
+Offer the original XML download when there is a public attachment URL. Link printable HTML, PDF, CSV, or course diagrams when matching published artifacts are supplied. Treat generating new reports from XML as a separate feature. Test absent files, a corrected upload, and replacing or removing the companion. Cache the inputs and parser version in a way that prevents an old result set from being served for corrected files. [Radio-Oracle desktop race page and exports](https://github.com/OpenARDF/Radio-Oracle/blob/6b1f4c97f7c37be17f96b9fb64467587818519bc/desktopApp/src/main/kotlin/org/openardf/radiooracle/desktop/DesktopPublicResultSiteExports.kt#L470)
+
+**Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
+
+### 6. Rehearse upgrade and rollback
+
+On staging, install v1.1.0, create a shortcode page and a block page, and warm the cache. Upgrade using the candidate plugin ZIP. Exercise old pages, new fixed-order and any-order embeds, Media Library selection by ID and uploads URL, and editor previews. Cover the documented WordPress 5.8 minimum and a current WordPress version on compatible PHP versions. Try a classic theme and a block theme, and run the core interactions in Chromium, Firefox, and WebKit. Compare cold and warm results, replace a file at the same path, then restore the previous version and reopen the original pages. Include a larger event to measure page load and search responsiveness against the captured baseline.
+
+**Release checkpoint.** Require the parser, ranking, WordPress integration, browser, and visual regression checks to pass for both course types. Retain the reviewed screenshots, fixture expectations, and upgrade/rollback results with the release. Review intentional visual differences individually before updating snapshots.
+
+## Regression fixture matrix
+
+| Fixture | Acceptance examples |
+| --- | --- |
+| Existing White, Yellow, and Orange courses | White ideal time **38:30**, fastest finish leg **1:24**, and the additional punch at **24:01**. Yellow retains its tied first split and all 11 controls. Orange retains MP and DNF, including an unavailable finish leg. |
+| Repeated or incomplete prescribed visits | Two visits to the same code have separate columns. A runner missing a visit cannot shift another runner’s headings. Exercise DNS, DSQ, OT, a missing finish, and a time over 60 minutes. |
+| Any-order routes with direction and ties | Within a class, three valid 31 → 42 legs of 60, 60, and 75 seconds rank **1, 1, 3**, including a runner who did it fifth. A 42 → 31 leg ranks separately. A second class has its own ranks. |
+| Score-O standings | The supplied winner can have a slower runtime. Preserve penalties already reflected in the official score, genuine zero scores, exported ties, and omitted scores. |
+| Eno 2m paired exports | The source XML contains **10 entrants** (8 OK and 2 Active). The public JSON shows **8 results in 3 categories**. Exercise blank bibs, numeric codes in XML, and published labels such as **Fox-1** and **Beacon**. Label entrant and published-result counts accurately for their source. |
+| WordPress and interaction cases | Missing attachment, malformed XML, file with no class results, duplicate competitor names, a cached file from the previous version, two embeds, all visibility settings, and both block and shortcode. Check meaningful output, correct files, and independent controls with warm and cold caches. |
+
+For each increment, demonstrate the new test failing for the intended reason, make the smallest change that passes, then refactor with the entire suite green. Derive expected places and times from hand calculations or the reference export. Use DOM assertions for behavior and screenshots for appearance. The first implementation deliverable is a passing baseline and reviewed fixtures.
+
+Repository starting points are the [existing tests](../tests/test-iofxmlresults.php), [fixed-order fixture](../tests/fixture-results.xml), [parser](../includes/class-iofxmlresults-parser.php), [renderer](../includes/class-iofxmlresults-renderer.php), [cache](../includes/class-iofxmlresults-db.php), and [WordPress entry points](../iofxmlresults.php).
