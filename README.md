@@ -2,6 +2,8 @@
 
 A WordPress plugin that parses **IOF XML 3.0 `ResultList`** files stored in the WordPress Media Library and renders orienteering **Results** and **Split times** tables.
 
+New to the plugin? The [website developer’s guide](docs/website-developer-guide.md) walks you through your first results page, with practice files, an illustrated course-diagram example, and help with updates and troubleshooting.
+
 ## Features
 
 - **IOF XML 3.0 `ResultList` support**: Parses classes/courses, runner placements, statuses (`OK`, `MP`, `DNF`, `DNS`, `DSQ`, `OT`), finish times, time behind leader, SI card numbers, cumulative/leg splits, split rankings, additional punches (`status="Additional"`), and course Ideal Times.
