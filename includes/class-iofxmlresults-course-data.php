@@ -35,7 +35,7 @@ class IOFXMLResults_Course_Data {
 
 		$types = self::settings( $options['class_types'] ?? '' );
 		$orders = self::settings( $options['ideal_orders'] ?? '' );
-		$diagrams = array();
+		$class_routes = array();
 		$planned = array();
 		$race_numbers = array();
 		foreach ( $xml->RaceCourseData as $race ) {
@@ -71,27 +71,31 @@ class IOFXMLResults_Course_Data {
 					$type = self::course_type( $visits, $class, $results['creator'], $options['format'] ?? '' );
 				}
 				$name = trim( (string) $course->Name );
-				$order = $orders[ $i ] ?? '';
-				if ( 'radio' === $type && '' === $order && isset( $options['published_orders'][ $i ] ) ) {
-					$order = self::published_order( $visits, $options['published_orders'][ $i ] );
+				$editor_order = $orders[ $i ] ?? '';
+				$published_order = '';
+				if ( 'radio' === $type && '' === $editor_order && isset( $options['published_orders'][ $i ] ) ) {
+					$published_order = self::published_order( $visits, $options['published_orders'][ $i ] );
 				}
-				$key = serialize( array( $race_number, $name, (string) $course->CourseFamily, (string) $course->Id, $type, $order ) );
-				if ( isset( $planned[ $key ] ) ) {
-					$diagrams[ $i ] = $planned[ $key ];
+				$has_editor_order = '' !== $editor_order;
+				$key = serialize( array( $race_number, $name, (string) $course->CourseFamily, (string) $course->Id, $type, $has_editor_order ? $editor_order : $published_order ) );
+				$class_routes[ $i ] = $key;
+				// Classes sharing one diagram also share its figures. An editor override takes priority in either class order.
+				if ( isset( $planned[ $key ] ) && ( ! $has_editor_order || $planned[ $key ]['has_editor_order'] ) ) {
 					continue;
 				}
 				// Profiles, when supplied by a terrain integration, are directed and specific to this course.
 				$profiles = function_exists( 'apply_filters' ) && 'score' !== $type ?
 					apply_filters( 'iofxmlresults_leg_profiles', array(), $results['event_name'], $race_number, $name, $visits ) : array();
-				$route = IOFXMLResults_Course_Route::plan( $visits, $type, $order, is_array( $profiles ) ? $profiles : array(),
-					self::number( $course->Length ), self::number( $course->Climb ) );
+				$route = IOFXMLResults_Course_Route::plan( $visits, $type, $editor_order, is_array( $profiles ) ? $profiles : array(),
+					self::number( $course->Length ), self::number( $course->Climb ), $published_order );
 				$route['name'] = $name;
 				$route['key'] = $key;
-				$planned[ $key ] = $route;
-				$diagrams[ $i ] = $route;
+				$planned[ $key ] = array( 'diagram' => $route, 'has_editor_order' => $has_editor_order );
 			}
 		}
-		return $diagrams;
+		return array_map( static function ( $key ) use ( $planned ) {
+			return $planned[ $key ]['diagram'];
+		}, $class_routes );
 	}
 
 	private static function same_event( $event, $results ) {

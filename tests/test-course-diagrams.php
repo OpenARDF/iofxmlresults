@@ -21,10 +21,16 @@ function check_course_diagrams() {
 	assert_same( array(), $read( str_replace( 'lng=".001"', 'lng="999"', $xml ) ), 'Missing or invalid coordinates suppress only that course' );
 	assert_true( is_wp_error( $read( str_replace( '2026-12-05', '2026-12-06', $xml ) ) ), 'An event date mismatch rejects the attachment' );
 	$explicit = $read( $xml, 'radio', array( 'ideal_orders' => '1=41 42 B' ) )[0];
-	assert_same( 620.0, $explicit['effective'], 'A supplied ideal route can use official length and climb' );
+	assert_same( 667, (int) round( $explicit['length'] ), 'An editor order sums its own legs even when the course has official figures' );
+	assert_same( null, $explicit['climb'], 'The course aggregate is not terrain data for an edited order' );
+	assert_same( null, $explicit['effective'], 'Without complete route elevations an edited route has no effective length' );
 	assert_same( array( 'S', '41', '42', 'B', 'F' ), array_column( $explicit['visits'], 'id' ), 'Supplied ideal order wins' );
 	$published = $read( $xml, 'radio', array( 'published_orders' => array( 'Fox A-Fox B' ) ) )[0];
 	assert_same( $explicit['visits'], $published['visits'], 'A matching published fox order is used ahead of optimization' );
+	assert_same( 620.0, $published['effective'], 'The independently published order retains its official figures' );
+	$changed = $read( $xml, 'radio', array( 'ideal_orders' => '1=42 41 B', 'published_orders' => array( 'Fox A-Fox B' ) ) )[0];
+	assert_same( 445, (int) round( $changed['length'] ), 'Editing the published order changes the diagram distance' );
+	assert_same( null, $changed['climb'], 'Editing a published order does not carry over its climb' );
 	$invalid = $read( $xml, 'radio', array( 'ideal_orders' => '1=41 B 42' ) )[0];
 	assert_same( false, $invalid['draw'], 'An organizer order cannot move the beacon before a required fox' );
 	$flat = $read( str_replace( '<Climb>12', '<Climb>0', $fixed_xml ) )[0];
@@ -61,10 +67,23 @@ function check_course_diagrams() {
 	assert_same( array( 'S', '41', '42', 'B', 'F' ), array_column( $terrain['visits'], 'id' ), 'Complete profiles choose a different optimum by effective length' );
 	assert_same( 10.0, $terrain['climb'], 'Climb sums positive elevation gain on the chosen legs' );
 	assert_same( 767, (int) round( $terrain['effective'] ), 'Effective length equals horizontal length plus ten times climb' );
+	$edited = IOFXMLResults_Course_Route::plan( $points, 'radio', '42 41 B', $profiles, 500, 12 );
+	assert_same( 100.0, $edited['climb'], 'An editor override uses the terrain on its own directed legs' );
+	assert_same( 1445, (int) round( $edited['effective'] ), 'The edited route uses its measured distance and climb together' );
+	$edited = IOFXMLResults_Course_Route::plan( $points, 'radio', '41 42 B', $profiles, 500, 12 );
+	assert_same( 10.0, $edited['climb'], 'Reordering the controls updates the terrain gain' );
+	assert_same( 767, (int) round( $edited['effective'] ), 'Reordering the controls updates effective length' );
 	unset( $profiles['S']['41'] );
+	$edited = IOFXMLResults_Course_Route::plan( $points, 'radio', '41 42 B', $profiles, 500, 12 );
+	assert_same( null, $edited['effective'], 'A missing leg suppresses effective length even with a published climb' );
+	assert_same( null, $edited['climb'], 'Partial profiles cannot give an edited route climb' );
 	$partial = IOFXMLResults_Course_Route::plan( $points, 'radio', '', $profiles, null, null );
 	assert_same( array_column( $points, 'id' ), array_column( $partial['visits'], 'id' ), 'One missing candidate profile makes the whole optimization horizontal' );
 	assert_same( 100.0, $partial['climb'], 'Selected route can still have a complete profile' );
+	$profiles['S']['42'] = array( 0, 0 );
+	$edited_flat = IOFXMLResults_Course_Route::plan( $points, 'radio', '42 41 B', $profiles, 500, 12 );
+	assert_same( 0.0, $edited_flat['climb'], 'Complete flat terrain on the selected route gives zero climb' );
+	assert_same( $edited_flat['length'], $edited_flat['effective'], 'Measured zero climb gives an effective length equal to distance' );
 
 	$sprint = array( $points[0], $points[2], $points[1], $points[3], $points[2], $points[1], $points[3], $points[4] );
 	$sprint[3]['id'] = 'Spectator';
@@ -84,6 +103,13 @@ function check_course_diagrams() {
 	$shared = str_replace( '</RaceCourseData>', '<ClassCourseAssignment><ClassName>Short</ClassName><CourseName>East</CourseName></ClassCourseAssignment></RaceCourseData>', $xml );
 	$shared_diagrams = $read( $shared );
 	assert_same( $shared_diagrams[0]['key'], $shared_diagrams[2]['key'], 'Classes on the same course share one diagram' );
+	// A shared course may get the same visit order from different sources for its two classes.
+	foreach ( array( 1, 3 ) as $edited_class ) {
+		$shared_order = $read( $shared, 'radio', array( 'ideal_orders' => $edited_class . '=41 42 B',
+			'published_orders' => array( 0 => 'Fox A-Fox B', 2 => 'Fox A-Fox B' ) ) );
+		assert_same( $shared_order[0], $shared_order[2], 'Identical routes share the same diagram and caption' );
+		assert_same( 667, (int) round( $shared_order[0]['length'] ), 'The shared diagram measures the editor override in either class order' );
+	}
 	if ( ! function_exists( 'number_format_i18n' ) ) {
 		function number_format_i18n( $value ) { return number_format( $value ); }
 	}

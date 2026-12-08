@@ -15,7 +15,7 @@ class IOFXMLResults_Course_Route {
 		return 12742000 * asin( sqrt( min( 1, max( 0, $h ) ) ) );
 	}
 
-	public static function plan( $visits, $type, $explicit, $profiles, $published_length, $published_climb ) {
+	public static function plan( $visits, $type, $explicit, $profiles, $published_length, $published_climb, $published_order = '' ) {
 		$result = array( 'visits' => $visits, 'type' => $type, 'length' => null, 'climb' => null, 'effective' => null,
 			'basis' => '', 'notice' => '', 'straight' => false, 'draw' => 'score' !== $type );
 		if ( 'score' === $type ) {
@@ -43,9 +43,9 @@ class IOFXMLResults_Course_Route {
 			return $result;
 		}
 
-		$supplied = '' !== $explicit;
-		if ( $supplied ) {
-			$order = self::explicit_order( $explicit, $visits, $sections );
+		$order_text = '' !== $explicit ? $explicit : $published_order;
+		if ( '' !== $order_text ) {
+			$order = self::explicit_order( $order_text, $visits, $sections );
 			if ( ! $order ) {
 				$result['draw'] = false;
 				$result['notice'] = __( 'The supplied ideal order does not match the assigned visits and fixed checkpoints.', 'iofxmlresults' );
@@ -86,11 +86,11 @@ class IOFXMLResults_Course_Route {
 			}
 		}
 		$result['visits'] = $order;
-		// A course-wide climb cannot identify the climb of a different permutation.
-		$known_route = $supplied || ! $variable;
-		$result['length'] = $known_route && null !== $published_length ? $published_length : self::total_distance( $order );
-		$result['climb'] = $known_route ? $published_climb : null;
-		if ( ! $known_route && null !== $published_climb ) {
+		// An editor can change the route independently of the XML figures. Measure every leg of that selection.
+		$use_published = '' === $explicit && ( '' !== $published_order || ! $variable );
+		$result['length'] = $use_published && null !== $published_length ? $published_length : self::total_distance( $order );
+		$result['climb'] = $use_published ? $published_climb : null;
+		if ( '' === $order_text && $variable && null !== $published_climb ) {
 			// IOF's aggregate describes the organizer's expected best route, whose visit order may be absent.
 			$result['published_length'] = $published_length;
 			$result['published_climb'] = $published_climb;

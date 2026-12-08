@@ -39,13 +39,14 @@ before(async () => {
     ...mounts, '--mount=' + root + ':/wordpress/wp-content/plugins/iofxmlresults', '--blueprint=' + blueprint],
     { stdio: ['ignore', 'inherit', 'inherit'] });
   const ready = Date.now() + 180000;
-  while (!pages.has('publication-cache')) {
+  // The shared-course page is seeded last, after the publication and CourseData attachments.
+  while (!pages.has('shared-course-diagram')) {
     if (server.exitCode !== null || Date.now() > ready) throw new Error('WordPress fixtures did not start');
     try {
       const response = await fetch(base + '/?rest_route=/wp/v2/pages&per_page=50&_fields=id,slug');
       if (response.ok) for (const item of await response.json()) pages.set(item.slug, item.id);
     } catch (error) { if (error.name !== 'TypeError') throw error; }
-    if (!pages.has('publication-cache')) await new Promise(resolve => setTimeout(resolve, 500));
+    if (!pages.has('shared-course-diagram')) await new Promise(resolve => setTimeout(resolve, 500));
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
 });
@@ -423,6 +424,13 @@ test('per-course diagrams in the published block and classic splits-only shortco
   assert.equal(await score.locator('svg line').count(), 0);
   assert.equal(await score.getByRole('img', { name: 'Course diagram — East' }).count(), 1);
   assert.ok((await diagram.boundingBox()).width <= 375);
+  // In these courses every label fits centered. Measure the rendered text relative to its marker.
+  const labels = await page.locator('figure.iof-course-diagram svg g text').evaluateAll(nodes => nodes.map(node => {
+    const box = node.getBBox();
+    return { name: node.textContent, center: box.x + box.width / 2 };
+  }));
+  assert.ok(labels.length > 0);
+  for (const label of labels) assert.ok(Math.abs(label.center) <= 1, label.name + ' should be centered on its marker');
   assert.match(await diagram.innerText(), /Organizer’s course figures · Length 500 m · Climb 12 m · Effective length 620 m/);
   await screenshot(page, 'course-diagram-phone', diagram);
   const supplied = await visit(t, 'supplied-course-diagram');
@@ -434,6 +442,14 @@ test('per-course diagrams in the published block and classic splits-only shortco
   const shared = await visit(t, 'shared-course-diagram');
   const figure = shared.locator('.iof-course-diagram');
   assert.equal(await figure.count(), 1);
+  for (const name of ['Western assembly area', 'Eastern finish and timing tent']) {
+    const withinDiagram = await figure.getByText(name, { exact: true }).evaluate(label => {
+      const text = label.getBoundingClientRect();
+      const svg = label.ownerSVGElement.getBoundingClientRect();
+      return text.left >= svg.left && text.right <= svg.right;
+    });
+    assert.ok(withinDiagram, name + ' should fit inside the diagram');
+  }
   const search = shared.getByRole('searchbox', { name: 'Filter results' });
   await search.fill('Short Runner');
   assert.equal(await figure.locator('..').getAttribute('data-class-name'), 'Short');
@@ -455,6 +471,14 @@ test('the editor can remove and reselect the CourseData attachment and change di
   await page.keyboard.press('Escape');
   await view.getByRole('heading').first().click();
   await page.getByRole('button', { name: 'Course diagrams', exact: true }).click();
+  const order = page.getByLabel('Organizer’s ideal radio orders');
+  const caption = view.locator('figure figcaption');
+  // The XML also declares 500 m and 12 m climb, but there are no terrain profiles for these edits.
+  for (const [ids, length] of [['41 42 B', 667], ['42 41 B', 445]]) {
+    await order.fill('1=' + ids);
+    await caption.getByText('Horizontal length ' + length + ' m', { exact: true }).waitFor();
+    assert.doesNotMatch(await caption.innerText(), /Climb|Effective length/);
+  }
   await page.getByRole('button', { name: 'Remove CourseData XML' }).click();
   await view.locator('figure').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Select CourseData XML' }).click();

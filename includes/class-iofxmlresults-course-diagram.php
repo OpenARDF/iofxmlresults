@@ -96,7 +96,13 @@ class IOFXMLResults_Course_Diagram {
 			$markers[ $key ]['labels'][] = $label;
 			$markers[ $key ]['point'] = $points[ $i ];
 		}
-		$placed_labels = array();
+		// Include every symbol when choosing label rows, even markers drawn later.
+		$occupied = array();
+		foreach ( $markers as $marker ) {
+			list( $x, $y ) = $marker['point'];
+			$radius = isset( $marker['roles']['Finish'] ) ? 12 : 10;
+			$occupied[] = array( $x - $radius, $y - $radius, $x + $radius, $y + $radius );
+		}
 		foreach ( $markers as $marker ) {
 			list( $x, $y ) = $marker['point'];
 			printf( '<g transform="translate(%d %d)">', $x, $y );
@@ -109,28 +115,41 @@ class IOFXMLResults_Course_Diagram {
 				echo '<circle r="8"/>';
 			}
 			$label = implode( ' / ', array_unique( $marker['labels'] ) );
-			// Use the least crowded nearby label row, keeping text within the SVG viewport.
-			$label_width = min( 580, max( 16, strlen( $label ) * 8 ) );
-			$label_x = max( 4, min( 596 - $label_width, $x + ( $x > 300 ? -8 - $label_width : 8 ) ) );
-			$best_overlap = INF;
-			foreach ( array( -14, 25, -34, 45, -54, 65 ) as $dy ) {
+			// SVG centers the actual glyphs on the marker. Estimate width only for the viewport edges and nearby rows.
+			$label_width = min( 592, max( 16, preg_match_all( '/\X/u', $label ) * 8 ) );
+			$label_left = $x - $label_width / 2;
+			$anchor = 'middle';
+			$anchor_x = $x;
+			if ( $label_left < 4 ) {
+				$label_left = $anchor_x = 4;
+				$anchor = 'start';
+			} elseif ( $label_left + $label_width > 596 ) {
+				$anchor_x = 596;
+				$label_left = $anchor_x - $label_width;
+				$anchor = 'end';
+			}
+			// Approximate the 15-unit font above and below its baseline. Try the nearest rows first.
+			$best_cost = INF;
+			foreach ( array( -14, 25, -34, 45, -54, 65 ) as $row => $dy ) {
 				$baseline = max( 18, min( 305, $y + $dy ) );
-				$overlap = 0;
-				foreach ( $placed_labels as list( $other_x, $other_y, $other_width ) ) {
-					if ( abs( $baseline - $other_y ) < 18 ) {
-						$overlap += max( 0, min( $label_x + $label_width, $other_x + $other_width ) - max( $label_x, $other_x ) );
-					}
-				}
-				if ( $overlap < $best_overlap ) {
-					$best_overlap = $overlap;
-					$label_y = $baseline;
-				}
-				if ( 0 === $overlap ) {
+				// A farther pair of rows must save at least a one-unit strip of overlap to justify the extra gap.
+				$cost = intdiv( $row, 2 ) * $label_width;
+				if ( $cost >= $best_cost ) {
 					break;
 				}
+				foreach ( $occupied as list( $box_left, $box_top, $box_right, $box_bottom ) ) {
+					$height_overlap = min( $baseline + 2, $box_bottom ) - max( $baseline - 13, $box_top );
+					if ( $height_overlap > 0 ) {
+						$cost += $height_overlap * max( 0, min( $label_left + $label_width, $box_right ) - max( $label_left, $box_left ) );
+					}
+				}
+				if ( $cost < $best_cost ) {
+					$best_cost = $cost;
+					$label_y = $baseline;
+				}
 			}
-			$placed_labels[] = array( $label_x, $label_y, $label_width );
-			printf( '<text x="%d" y="%d">%s</text></g>', $label_x - $x, $label_y - $y, esc_html( $label ) );
+			$occupied[] = array( $label_left, $label_y - 13, $label_left + $label_width, $label_y + 2 );
+			printf( '<text x="%d" y="%d" text-anchor="%s">%s</text></g>', $anchor_x - $x, $label_y - $y, $anchor, esc_html( $label ) );
 		}
 		echo '</svg>';
 	}

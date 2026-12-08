@@ -88,4 +88,7 @@ results_page( 'course-cache', '<pre>' . wp_json_encode( array(
 ) ) . '</pre>' );
 
 $shared_courses = str_replace( '</RaceCourseData>', '<ClassCourseAssignment><ClassName>Short</ClassName><CourseName>East</CourseName></ClassCourseAssignment></RaceCourseData>', $geometry );
+// Long names at opposite edges exercise label placement on a shared course.
+$shared_courses = str_replace( array( '<Id>S</Id>', '<Id>F</Id>' ), array( '<Id>S</Id><Name>Western assembly area</Name>',
+	'<Id>F</Id><Name>Eastern finish and timing tent</Name>' ), $shared_courses );
 results_page( 'shared-course-diagram', results_block( $radio, array( 'courseDataId' => browser_fixture( 'shared.xml', $shared_courses ) ) ) );
