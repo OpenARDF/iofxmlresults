@@ -51,7 +51,15 @@
 			return { section: section, rows: rows, comparison: section.querySelector( '.iof-comparison' ) };
 		} );
 
+		// A shared course has one figure. Move it with the first visible class when filtering.
+		var diagrams = new Map();
+		categories.forEach( function ( category ) {
+			var figure = category.section.querySelector( '.iof-course-diagram' );
+			if ( figure ) { diagrams.set( category.section.dataset.diagramGroup, figure ); }
+		} );
+
 		function filter() {
+			var visibleGroups = new Set();
 			var term = search.value.trim().toLocaleLowerCase();
 			var visible = 0;
 			categories.forEach( function ( category ) {
@@ -66,6 +74,14 @@
 				} );
 				category.section.hidden = Boolean( term && !matches );
 				if ( category.comparison ) { category.comparison.hidden = Boolean( term ); }
+				var group = category.section.dataset.diagramGroup;
+				if ( !category.section.hidden && diagrams.has( group ) && !visibleGroups.has( group ) ) {
+					visibleGroups.add( group );
+					var figure = diagrams.get( group );
+					if ( figure.parentNode !== category.section ) {
+						category.section.insertBefore( figure, category.section.querySelector( '.iof-standings' ) );
+					}
+				}
 				visible += matches;
 			} );
 			view.querySelector( '.iof-empty' ).hidden = !term || visible !== 0;

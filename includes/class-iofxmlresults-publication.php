@@ -49,6 +49,16 @@ class IOFXMLResults_Publication {
 		return $count === $publication->resultCount ? $publication : self::incompatible();
 	}
 
+	/** The publication can omit, reorder or decorate XML classes. Its heading is presentation text. */
+	public static function class_index( $category, $classes ) {
+		$matches = array_keys( array_column( $classes, 'name' ), $category->name, true );
+		if ( ! empty( $category->id ) ) {
+			$ids = array_keys( array_column( $classes, 'class_id' ), $category->id, true );
+			$matches = $ids ?: $matches;
+		}
+		return 1 === count( $matches ) ? $matches[0] : null;
+	}
+
 	private static function incompatible() {
 		return new WP_Error( 'iof_public_format', __( 'Select a complete Radio-Oracle event-page public-results.json with event identity and published categories.', 'iofxmlresults' ) );
 	}

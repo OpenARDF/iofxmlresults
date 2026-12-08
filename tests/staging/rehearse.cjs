@@ -240,7 +240,7 @@ async function main() {
     const upgraded = await status();
     assert.deepEqual(upgraded.posts, oldState.posts);
     assert.equal(upgraded.xml, oldState.xml);
-    assert.deepEqual(upgraded.cache, [[version, 7, upgraded.xml]]);
+    assert.deepEqual(upgraded.cache, [[version, 8, upgraded.xml]]);
     assert.equal(upgraded.option, upgraded.header);
     assert.deepEqual(await classicImages(browsers.chromium, pages.block, 'upgraded'), images);
     for (const [name, browser] of Object.entries(browsers)) {
