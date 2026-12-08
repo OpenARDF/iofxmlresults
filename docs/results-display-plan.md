@@ -103,6 +103,14 @@ The plugin caches parsed results in the WordPress database and renders the HTML 
 
 The [checkpoint 6 staging report](../tests/staging/README.md) records the in-place ZIP upgrade and rollback, browser and theme matrix, larger-event measurements and screenshot comparisons.
 
+## Proposed single ZIP upload for results and courses
+
+Coordinate with Radio-Oracle on an **Export results and courses…** action that writes one `.zip` containing the race’s IOF 3.0 `ResultList.xml` and `CourseData.xml`. An organizer can then upload the ZIP once and select it as the results source in WordPress.
+
+Use the existing results and course readers for both the block and the shortcode. Verify that uploading the ZIP produces the same standings, split times, and course diagrams as selecting its two XML files separately. If the files describe different races, show the editor which pair failed to match.
+
+For a series, extend the same format with one folder per race, each containing its own XML pair. Verify with two races that reuse control codes so that each diagram is matched to the correct race.
+
 ## Proposed ideal-time methods for prescribed courses
 
 Support two course benchmarks for runners who share a prescribed route. Label each displayed time with the method that produced it.
