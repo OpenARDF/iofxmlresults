@@ -34,6 +34,20 @@ A WordPress plugin that parses **IOF XML 3.0 `ResultList`** files stored in the 
 4. For a prescribed course, choose **Fixed order**. Readers can compare two runners at the same numbered control and see the course ideal. For Score-O or radio, choose **Competitor-selected order**. Each runner’s route shows the direction, time and class place of each comparable leg. Published places and points come from the XML. For SI-Droid’s verified Score/Penalty pair, the points column also shows the net used in its native standings. A radio export without points shows the route and time.
 5. Use **Show Results Tables** and **Show Split Times Tables** independently. For a mixed event, specify the exceptions in **Class order overrides**, counting classes from 1 in XML order.
 
+### Course diagrams from IOF XML
+
+Open **Course diagrams** in the block inspector and select the matching IOF 3.0 **CourseData XML** attachment. Either results layout displays one diagram above the first results for each matched course. Removing the attachment removes the generated diagrams. The event name must match, as must IDs and scheduled starts when both files supply them. The plug-in uses race numbers, course references and class assignments to identify courses. A generated diagram needs a single identifiable course and coordinates for its start, finish and every assigned visit. An incomplete course can be skipped independently.
+
+- **Regular orienteering** shows the prescribed visits, published course length and climb in meters. A calculated length is labeled **Straight-line length**. Any-order sections have unconnected controls.
+- **Radio orienteering** keeps fixed checkpoints in sequence, including the spectator control and Finish Beacon when the course defines them there. Within each consecutive IOF free-order section it calculates the shortest route between the fixed endpoints. Sections of up to 12 free visits use an exact search. Larger sections show a labeled route estimate. A matching Radio-Oracle publication can supply its Classic ideal fox order. An editor can also enter the organizer’s order directly. Supply all intermediate IOF control IDs in visit order, including any repeated visits and the beacon.
+- **Score-O** shows the start, finish and available controls with their exported point values. The diagram has no connecting lines or course-wide route total.
+
+The radio caption reports horizontal length, climb when known, and effective length in meters. Effective length equals horizontal length plus ten times the climb. Published climb applies directly to a supplied course order. If the plug-in calculates a visit order and the XML supplies aggregate course figures, the caption identifies the organizer’s figures separately. A zero climb is valid. Control altitudes alone cannot capture hills between controls.
+
+Sites with terrain data can use the WordPress filter `iofxmlresults_leg_profiles`. It receives the profiles array, event name, race number, course name and visits. Return an array indexed by origin and destination control ID containing successive terrain elevations in meters along each directed leg. Complete coverage of the candidate legs enables effective-length optimization. Otherwise the search uses horizontal distance. Complete profiles on the chosen route can still supply its climb. Standard IOF CourseData supplies coordinates and optional course climb. No terrain service is required.
+
+For mixed events or ambiguous any-order exports, use **Diagram course type** and **Class diagram type overrides**. Classes are numbered from 1 in results XML order. To use a supplied image in place of a generated SVG, enter its Media Library ID under **Supplied diagram image IDs by class**. An image selected in the existing course-diagram gallery also takes precedence when its title matches the course name, or when there is only one image and one class. Organizers can select a Radio-Oracle SVG already admitted by their site’s Media Library.
+
 ### Optional Radio-Oracle publication
 
 With **Searchable results** selected, open **Radio-Oracle publication and event files**. Choose the event page’s `data/public-results.json` from the Media Library. The XML and JSON must agree on the event name and the local scheduled date and time. A matching publication supplies the complete standings in its own order, including its category headings, point totals, punch labels, leg places and any awards. For Eno 2m, the XML lists 10 entrants and the publication lists 8 results across 3 categories.
@@ -54,11 +68,18 @@ Use `[iofxmlresults id="123"]` or `[iofxmlresults file="https://example.com/wp-c
 | `layout` | `classic` | Use `modern` for searchable results. |
 | `course_order` | `fixed` | In the searchable layout, use `any` for competitor-selected order. |
 | `class_orders` | empty | Per-class exceptions such as `2=fixed, 3=any`. |
+| `course_data_id` | `0` | IOF 3.0 CourseData XML attachment ID for either layout. |
+| `course_type` | `auto` | Diagram discipline. Accepts `regular`, `radio`, or `score`. |
+| `class_types` | empty | Diagram type overrides, such as `1=score, 2=radio`. |
+| `ideal_orders` | empty | Organizer-supplied radio orders by results class, such as `1=42 41 B, 2=41 B`. Use actual control IDs. |
+| `class_diagrams` | empty | Supplied image attachment IDs by results class, such as `1=789`. |
 | `publication_id` | `0` | Matching Radio-Oracle event-page JSON attachment for the searchable layout. |
 | `printable_id`, `pdf_id`, `csv_id` | `0` | Optional attachment IDs for the event’s printable HTML and split reports. |
 | `diagram_ids` | empty | Comma-separated course-diagram image attachment IDs. |
 
 For example, `[iofxmlresults id="123" layout="modern" course_order="any" class_orders="2=fixed"]` uses competitor-selected order for every class except the second. When WordPress resolves the XML to a Media Library attachment, the results header includes the original file.
+
+For radio diagrams directly from XML, use `[iofxmlresults id="123" course_data_id="456" course_type="radio"]`.
 
 For a paired radio event, use `[iofxmlresults id="123" layout="modern" course_order="any" publication_id="456"]`. The course-order setting applies to the XML view.
 

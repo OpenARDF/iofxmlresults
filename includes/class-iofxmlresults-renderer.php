@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-iofxmlresults-course-diagram.php';
+
 class IOFXMLResults_Renderer {
 
 	/**
@@ -45,6 +47,7 @@ class IOFXMLResults_Renderer {
 			return IOFXMLResults_Modern_Renderer::results( $data, $args );
 		}
 
+		$classes = self::with_diagrams( $classes, $args['diagrams'] ?? array() );
 		ob_start();
 		echo '<div class="iofxmlresults-container">';
 
@@ -53,11 +56,32 @@ class IOFXMLResults_Renderer {
 		}
 
 		if ( $args['show_splits'] ) {
-			self::render_splits_section( $event_name, $event_date, $classes );
+			self::render_splits_section( $event_name, $event_date, $classes, true, ! $args['show_results'] );
 		}
 
 		echo '</div>';
 		return ob_get_clean();
+	}
+
+	/** Assign one figure per course in display order, including when a publication reorders its classes. */
+	protected static function with_diagrams( $classes, $diagrams, $xml_classes = array(), $publication = null ) {
+		if ( ! $diagrams ) {
+			return $classes;
+		}
+		$seen = array();
+		foreach ( $classes as $i => $class ) {
+			$source = $publication ? IOFXMLResults_Publication::class_index( $publication->categories[ $i ], $xml_classes ) : $i;
+			$diagram = $diagrams[ $source ] ?? null;
+			if ( ! $diagram ) {
+				continue;
+			}
+			if ( ! isset( $seen[ $diagram['key'] ] ) ) {
+				$classes[ $i ]['diagram'] = $diagram;
+				$seen[ $diagram['key'] ] = count( $seen ) + 1;
+			}
+			$classes[ $i ]['diagram_group'] = $seen[ $diagram['key'] ];
+		}
+		return $classes;
 	}
 
 	/**
@@ -85,7 +109,7 @@ class IOFXMLResults_Renderer {
 				<p class="cat-title">
 					<span class="category"><?php echo esc_html( $class['name'] ); ?></span><br />
 					<span class="controls"><?php echo esc_html( $km ); ?> km (<?php echo esc_html( $num_ctrl ); ?> Controls)</span>
-				</p>
+				</p><?php IOFXMLResults_Course_Diagram::display( $class['diagram'] ?? null ); ?>
 				<table class="iofxmlresults-summary-table">
 					<thead>
 						<tr>
@@ -131,7 +155,7 @@ class IOFXMLResults_Renderer {
 	 * @param string $event_date Event date.
 	 * @param array  $classes    Parsed classes.
 	 */
-	protected static function render_splits_section( $event_name, $event_date, array $classes, $show_heading = true ) {
+	protected static function render_splits_section( $event_name, $event_date, array $classes, $show_heading = true, $show_diagrams = false ) {
 		?>
 		<div class="iofxmlresults-splits-section">
 		<?php if ( $show_heading ) : ?>
@@ -163,7 +187,7 @@ class IOFXMLResults_Renderer {
 
 			$chunks = array_chunk( $control_items, self::CONTROLS_PER_ROW );
 			?>
-			<div class="iofxmlresults-course-splits">
+			<div class="iofxmlresults-course-splits"><?php if ( $show_diagrams ) { IOFXMLResults_Course_Diagram::display( $class['diagram'] ?? null ); } ?>
 			<div class="iofxmlresults-splits-controls">
 				<button type="button" class="iofxmlresults-toggle-cum" aria-pressed="false" data-hide-label="<?php echo esc_attr__( 'Hide cumulative times', 'iofxmlresults' ); ?>" data-show-label="<?php echo esc_attr__( 'Show cumulative times', 'iofxmlresults' ); ?>"><?php esc_html_e( 'Hide cumulative times', 'iofxmlresults' ); ?></button>
 			</div>

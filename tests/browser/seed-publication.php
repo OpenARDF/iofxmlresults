@@ -62,3 +62,30 @@ $cache[] = $render( 0 );
 unlink( get_attached_file( $mutable_json ) );
 $cache[] = $render( $mutable_json );
 results_page( 'publication-cache', '<pre>' . wp_slash( esc_html( wp_json_encode( $cache ) ) ) . '</pre>' );
+
+$geometry = file_get_contents( __DIR__ . '/../fixtures/course-diagrams.xml' );
+$course_id = browser_fixture( 'course-diagrams.xml', $geometry );
+results_page( 'course-diagrams', results_block( $radio, array( 'courseDataId' => $course_id, 'publicationId' => $awarded ) ) .
+	"\n" . sprintf( '[iofxmlresults id="%d" course_data_id="%d" course_type="score" show_results="false"]', $radio, $course_id ) );
+$supplied_svg = review_attachment( 'East.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50"><circle cx="25" cy="25" r="15"/></svg>' );
+results_page( 'supplied-course-diagram', results_block( $radio, array( 'courseDataId' => $course_id, 'diagramIds' => array( $supplied_svg ) ) ) );
+results_page( 'assigned-course-image', results_block( $radio, array( 'courseDataId' => $course_id, 'classDiagrams' => '1=' . $image ) ) );
+$mutable_course = browser_fixture( 'changed-courses.xml', $geometry );
+$render_course = static function () use ( $mutable_course, $radio ) {
+	return do_shortcode( sprintf( '[iofxmlresults id="%d" course_data_id="%d" course_type="radio"]', $radio, $mutable_course ) );
+};
+$before = $render_course();
+review_rewrite( $mutable_course, str_replace( 'Fox A', 'Fox Z', $geometry ) );
+$changed = $render_course();
+review_rewrite( $mutable_course, str_replace( '2026-12-05', '2026-12-06', $geometry ) );
+$wrong_course = $render_course();
+unlink( get_attached_file( $mutable_course ) );
+$removed = $render_course();
+results_page( 'course-cache', '<pre>' . wp_json_encode( array(
+	false !== strpos( $before, 'Fox A' ), false !== strpos( $changed, 'Fox Z' ) && false === strpos( $changed, 'Fox A' ),
+	false === strpos( $wrong_course, '<svg' ) && false !== strpos( $wrong_course, 'Long Runner 1' ),
+	false === strpos( $removed, '<svg' ) && false !== strpos( $removed, 'Long Runner 1' ),
+) ) . '</pre>' );
+
+$shared_courses = str_replace( '</RaceCourseData>', '<ClassCourseAssignment><ClassName>Short</ClassName><CourseName>East</CourseName></ClassCourseAssignment></RaceCourseData>', $geometry );
+results_page( 'shared-course-diagram', results_block( $radio, array( 'courseDataId' => browser_fixture( 'shared.xml', $shared_courses ) ) ) );

@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 7;
+	const DATA_FORMAT = 8;
 
 	/**
 	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
@@ -92,6 +92,8 @@ class IOFXMLResults_Parser {
 			'data_format' => self::DATA_FORMAT,
 			'creator'     => trim( (string) $xml['creator'] ),
 			'event_name'  => $event_name,
+			'event_id'    => trim( (string) $xml->Event->Id ),
+			'event_time'  => $event_time,
 			'event_date'  => $event_date,
 			'event_start' => $event_start,
 			'classes'     => $classes,
@@ -227,6 +229,7 @@ class IOFXMLResults_Parser {
 
 		$class = array(
 			'name'               => $class_name,
+			'class_id'           => trim( (string) $class_result->Class->Id ),
 			'course_order'       => $any_order ? 'any' : 'fixed',
 			'length_meters'      => $length_meters,
 			'number_of_controls' => $number_of_controls,
@@ -236,12 +239,42 @@ class IOFXMLResults_Parser {
 			'ideal_finish_leg'   => null,
 			'ideal_total'        => null,
 		);
+		$class += self::diagram_course_reference( $class_result );
 		if ( $any_order ) {
 			self::rank_directed_legs( $class['runners'] );
 		} else {
 			self::rank_fixed_course( $class );
 		}
 		return $class;
+	}
+
+	/** Results can override the class course per runner or race. Only one consistent reference can identify a class diagram. */
+	private static function diagram_course_reference( $class_result ) {
+		$course = $class_result->Course;
+		$reference = array(
+			'course_id' => trim( (string) $course->Id ), 'course_name' => trim( (string) $course->Name ),
+			'course_family' => trim( (string) $course->CourseFamily ), 'race_number' => (string) ( $course['raceNumber'] ?? '' ),
+		);
+		$count = count( $course );
+		foreach ( $class_result->PersonResult as $person ) {
+			foreach ( $person->Result as $result ) {
+				$individual = $result->Course;
+				$fields = array( 'course_id' => (string) $individual->Id, 'course_name' => (string) $individual->Name,
+					'course_family' => (string) $individual->CourseFamily, 'race_number' => (string) ( $result['raceNumber'] ?? '' ) );
+				foreach ( $fields as $key => $value ) {
+					$value = trim( $value );
+					if ( '' !== $value ) {
+						if ( '' !== $reference[ $key ] && $reference[ $key ] !== $value ) {
+							$count = 2;
+							break 3;
+						}
+						$reference[ $key ] = $value;
+					}
+				}
+			}
+		}
+		$reference['course_count'] = $count;
+		return $reference;
 	}
 
 	/** Compare prescribed visit slots, including separate appearances of the same code. */

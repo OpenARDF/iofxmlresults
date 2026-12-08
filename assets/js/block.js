@@ -44,6 +44,11 @@
 			layout: { type: 'string', default: 'classic' },
 			courseOrder: { type: 'string', default: 'fixed' },
 			classOrders: { type: 'string', default: '' },
+			courseDataId: { type: 'number', default: 0 },
+			courseType: { type: 'string', default: 'auto' },
+			classTypes: { type: 'string', default: '' },
+			idealOrders: { type: 'string', default: '' },
+			classDiagrams: { type: 'string', default: '' },
 			publicationId: { type: 'number', default: 0 },
 			printableId: { type: 'number', default: 0 },
 			pdfId: { type: 'number', default: 0 },
@@ -74,7 +79,7 @@
 			var attributes = props.attributes;
 			var blockProps = useBlockProps();
 
-			var emptyFiles = { publicationId: 0, printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
+			var emptyFiles = { courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
 			function onSelectMedia( media ) {
 				props.setAttributes( Object.assign( {}, media.id === attributes.attachmentId ? {} : emptyFiles, {
 					attachmentId: media.id || 0,
@@ -181,13 +186,41 @@
 						}
 					} )
 				),
+				el( PanelBody, { title: __( 'Course diagrams', 'iofxmlresults' ), initialOpen: false },
+					picker( 'courseDataId', [ 'application/xml', 'text/xml' ], __( 'Select CourseData XML', 'iofxmlresults' ), __( 'Remove CourseData XML', 'iofxmlresults' ) ),
+					!! attributes.courseDataId && el( components.SelectControl, {
+						label: __( 'Diagram course type', 'iofxmlresults' ), value: attributes.courseType,
+						options: [
+							{ value: 'auto', label: __( 'Detect from course data', 'iofxmlresults' ) },
+							{ value: 'radio', label: __( 'Radio orienteering', 'iofxmlresults' ) },
+							{ value: 'regular', label: __( 'Regular orienteering', 'iofxmlresults' ) },
+							{ value: 'score', label: __( 'Score-O', 'iofxmlresults' ) }
+						],
+						onChange: function ( value ) { props.setAttributes( { courseType: value } ); }
+					} ),
+					!! attributes.courseDataId && el( components.TextControl, {
+						label: __( 'Class diagram type overrides', 'iofxmlresults' ), value: attributes.classTypes,
+						help: __( 'Number classes in results XML order, for example 1=radio, 3=score.', 'iofxmlresults' ),
+						onChange: function ( value ) { props.setAttributes( { classTypes: value } ); }
+					} ),
+					!! attributes.courseDataId && el( components.TextControl, {
+						label: __( 'Organizer’s ideal radio orders', 'iofxmlresults' ), value: attributes.idealOrders,
+						help: __( 'Enter every intermediate control ID in visit order, including the beacon. For example 1=42 41 B, 2=41 B.', 'iofxmlresults' ),
+						onChange: function ( value ) { props.setAttributes( { idealOrders: value } ); }
+					} ),
+					!! attributes.courseDataId && el( components.TextControl, {
+						label: __( 'Supplied diagram image IDs by class', 'iofxmlresults' ), value: attributes.classDiagrams,
+						help: __( 'For example 2=456 uses Media Library image 456 for the second class.', 'iofxmlresults' ),
+						onChange: function ( value ) { props.setAttributes( { classDiagrams: value } ); }
+					} )
+				),
 				attributes.layout === 'modern' && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: true },
 					el( 'p', {}, __( 'Choose files for the same event as the XML. A matching public results JSON supplies the published standings and splits.', 'iofxmlresults' ) ),
 					picker( 'publicationId', [ 'application/json' ], __( 'Select public results JSON', 'iofxmlresults' ), __( 'Remove public results JSON', 'iofxmlresults' ) ),
 					picker( 'printableId', [ 'text/html' ], __( 'Select printable HTML', 'iofxmlresults' ), __( 'Remove printable HTML', 'iofxmlresults' ) ),
 					picker( 'pdfId', [ 'application/pdf' ], __( 'Select split results PDF', 'iofxmlresults' ), __( 'Remove split results PDF', 'iofxmlresults' ) ),
 					picker( 'csvId', [ 'text/csv' ], __( 'Select split results CSV', 'iofxmlresults' ), __( 'Remove split results CSV', 'iofxmlresults' ) ),
-					picker( 'diagramIds', [ 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif' ], __( 'Select course diagrams', 'iofxmlresults' ), __( 'Remove course diagrams', 'iofxmlresults' ), true )
+					picker( 'diagramIds', [ 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/svg+xml' ], __( 'Select course diagrams', 'iofxmlresults' ), __( 'Remove course diagrams', 'iofxmlresults' ), true )
 				)
 			);
 

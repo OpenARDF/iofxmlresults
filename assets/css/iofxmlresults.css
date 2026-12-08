@@ -246,3 +246,31 @@
 .iofxmlresults-modern .iof-artifacts { display: flex; align-items: end; flex-wrap: wrap; gap: 12px 20px; }
 .iofxmlresults-modern .iof-artifacts img { display: block; max-width: min(100%, 320px); height: auto; }
 .iofxmlresults-modern .iof-awards h4 { margin-top: 16px; }
+
+.iof-course-diagram {
+	max-width: 42rem;
+	margin: 1rem 0;
+}
+.iof-course-diagram svg, .iof-course-diagram img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+.iof-course-diagram svg {
+	background: #fff;
+	border: 1px solid #cbd5e1;
+	box-sizing: border-box;
+}
+.iof-course-diagram line, .iof-course-diagram circle, .iof-course-diagram polygon {
+	stroke: #81378b;
+	stroke-width: 2;
+	fill: #fff;
+}
+.iof-course-diagram text {
+	fill: #45194c;
+	font: bold 15px sans-serif;
+	paint-order: stroke;
+	stroke: white;
+	stroke-width: 3;
+}
+.iof-course-diagram figcaption span { display: block; }

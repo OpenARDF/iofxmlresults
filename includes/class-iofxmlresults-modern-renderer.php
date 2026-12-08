@@ -17,6 +17,14 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		}
 		$publication = $args['publication'] ?? null;
 		$classes = $publication ? array_map( array( self::class, 'published_category' ), $publication->categories ) : $data['classes'];
+		$classes = self::with_diagrams( $classes, $args['diagrams'] ?? array(), $data['classes'], $publication );
+		// Keep a gallery link unless its image actually appears in a displayed category.
+		$shown = array_column( array_column( $classes, 'diagram' ), 'image' );
+		if ( $shown && ! empty( $args['assets'] ) ) {
+			$args['assets'] = array_filter( $args['assets'], static function ( $asset ) use ( $shown ) {
+				return ! $asset['image'] || ! in_array( $asset['url'], $shown, true );
+			} );
+		}
 		$count   = array_sum( array_map( 'count', array_column( $classes, 'runners' ) ) );
 		$title   = $data['event_name'];
 		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
@@ -43,9 +51,11 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			<?php if ( ! empty( $args['assets'] ) ) : ?>
 				<nav class="iof-artifacts" aria-label="<?php esc_attr_e( 'Event files', 'iofxmlresults' ); ?>">
 				<?php foreach ( $args['assets'] as $asset ) : ?>
-					<a href="<?php echo esc_url( $asset['url'] ); ?>"><?php if ( $asset['image'] ) : ?>
+					<?php if ( ! empty( $asset['image_only'] ) ) : ?>
+						<img src="<?php echo esc_url( $asset['url'] ); ?>" alt="<?php echo esc_attr( $asset['label'] ); ?>" loading="lazy">
+					<?php else : ?><a href="<?php echo esc_url( $asset['url'] ); ?>"><?php if ( $asset['image'] ) : ?>
 						<img src="<?php echo esc_url( $asset['url'] ); ?>" alt="" loading="lazy">
-					<?php endif; ?><?php echo esc_html( $asset['label'] ); ?></a>
+					<?php endif; ?><?php echo esc_html( $asset['label'] ); ?></a><?php endif; ?>
 				<?php endforeach; ?></nav>
 			<?php endif; ?>
 			<div class="iof-panel">
@@ -129,7 +139,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			$columns[] = $fixed ? __( 'Behind', 'iofxmlresults' ) : __( 'Punch order', 'iofxmlresults' );
 		}
 		?>
-		<section class="iof-category" data-class-name="<?php echo esc_attr( $class['name'] ); ?>">
+		<section class="iof-category" data-class-name="<?php echo esc_attr( $class['name'] ); ?>"<?php
+			if ( isset( $class['diagram_group'] ) ) { printf( ' data-diagram-group="%d"', $class['diagram_group'] ); }
+		?>>
 			<h4><?php echo esc_html( $class['name'] ); ?> <span>(<?php echo count( $class['runners'] ); ?>)</span></h4>
 			<?php if ( $fixed && $class['number_of_controls'] ) : ?>
 				<p class="iof-course-meta"><?php
@@ -139,6 +151,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 					printf( esc_html__( '%d controls', 'iofxmlresults' ), (int) $class['number_of_controls'] );
 				?></p>
 			<?php endif; ?>
+			<?php IOFXMLResults_Course_Diagram::display( $class['diagram'] ?? null ); ?>
 			<table class="iof-standings" aria-label="<?php echo esc_attr( $class['name'] ); ?>">
 				<thead><tr><?php foreach ( $columns as $column ) : ?><th scope="col"><?php echo esc_html( $column ); ?></th><?php endforeach; ?></tr></thead>
 				<tbody>
