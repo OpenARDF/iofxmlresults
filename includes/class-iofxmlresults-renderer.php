@@ -27,8 +27,9 @@ class IOFXMLResults_Renderer {
 	 */
 	public static function render( array $data, array $args = array() ) {
 		$defaults = array(
-			'show_results' => true,
-			'show_splits'  => true,
+			'show_results'    => true,
+			'show_splits'     => true,
+			'show_additional' => true,
 		);
 		$args     = wp_parse_args( $args, $defaults );
 
@@ -48,7 +49,7 @@ class IOFXMLResults_Renderer {
 		}
 
 		if ( $args['show_splits'] ) {
-			self::render_splits_section( $event_name, $event_date, $classes );
+			self::render_splits_section( $event_name, $event_date, $classes, ! empty( $args['show_additional'] ) );
 		}
 
 		echo '</div>';
@@ -125,7 +126,7 @@ class IOFXMLResults_Renderer {
 	 * @param string $event_date Event date.
 	 * @param array  $classes    Parsed classes.
 	 */
-	private static function render_splits_section( $event_name, $event_date, array $classes ) {
+	private static function render_splits_section( $event_name, $event_date, array $classes, $show_additional = true ) {
 		?>
 		<div class="iofxmlresults-splits-section">
 		<h1><?php echo esc_html( $event_name ); ?>, <?php esc_html_e( 'Split times', 'iofxmlresults' ); ?></h1>
@@ -236,7 +237,7 @@ class IOFXMLResults_Renderer {
 								</tr>
 							<?php endforeach; ?>
 
-							<?php if ( ! empty( $runner['additional_splits'] ) ) : ?>
+							<?php if ( $show_additional && ! empty( $runner['additional_splits'] ) ) : ?>
 								<?php
 								$extra_chunks = array_chunk( $runner['additional_splits'], self::CONTROLS_PER_ROW );
 								foreach ( $extra_chunks as $extra_chunk ) :

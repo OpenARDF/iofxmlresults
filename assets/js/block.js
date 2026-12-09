@@ -28,11 +28,27 @@
 				type: 'string',
 				default: ''
 			},
+			courseAttachmentId: {
+				type: 'number',
+				default: 0
+			},
+			courseFileUrl: {
+				type: 'string',
+				default: ''
+			},
+			courseFileName: {
+				type: 'string',
+				default: ''
+			},
 			showResults: {
 				type: 'boolean',
 				default: true
 			},
 			showSplits: {
+				type: 'boolean',
+				default: true
+			},
+			showAdditional: {
 				type: 'boolean',
 				default: true
 			}
@@ -57,12 +73,28 @@
 				} );
 			}
 
+			function onSelectCourseMedia( media ) {
+				props.setAttributes( {
+					courseAttachmentId: media.id || 0,
+					courseFileUrl: media.url || '',
+					courseFileName: media.filename || media.title || ''
+				} );
+			}
+
+			function onClearCourseMedia() {
+				props.setAttributes( {
+					courseAttachmentId: 0,
+					courseFileUrl: '',
+					courseFileName: ''
+				} );
+			}
+
 			var inspector = el(
 				InspectorControls,
 				{},
 				el(
 					PanelBody,
-					{ title: __( 'XML Source & Display', 'iofxmlresults' ), initialOpen: true },
+					{ title: __( 'XML Sources & Display', 'iofxmlresults' ), initialOpen: true },
 					el(
 						MediaUploadCheck,
 						{},
@@ -81,8 +113,8 @@
 											onClick: obj.open
 										},
 										attributes.attachmentId
-											? __( 'Change XML File', 'iofxmlresults' )
-											: __( 'Select XML File from Media Library', 'iofxmlresults' )
+											? __( 'Change XML File 1', 'iofxmlresults' )
+											: __( 'Select XML File 1 (ResultList or CourseData)', 'iofxmlresults' )
 									),
 									attributes.fileName
 										? el( 'p', { style: { marginTop: '6px', fontSize: '12px' } }, attributes.fileName )
@@ -94,6 +126,45 @@
 												variant: 'link',
 												isDestructive: true,
 												onClick: onClearMedia
+											},
+											__( 'Remove file', 'iofxmlresults' )
+										)
+										: null
+								);
+							}
+						} )
+					),
+					el(
+						MediaUploadCheck,
+						{},
+						el( MediaUpload, {
+							onSelect: onSelectCourseMedia,
+							allowedTypes: [ 'application/xml', 'text/xml', 'xml' ],
+							value: attributes.courseAttachmentId,
+							render: function ( obj ) {
+								return el(
+									'div',
+									{ style: { marginBottom: '12px' } },
+									el(
+										Button,
+										{
+											variant: 'secondary',
+											onClick: obj.open
+										},
+										attributes.courseAttachmentId
+											? __( 'Change XML File 2', 'iofxmlresults' )
+											: __( 'Select XML File 2 (Optional CourseData / ResultList)', 'iofxmlresults' )
+									),
+									attributes.courseFileName
+										? el( 'p', { style: { marginTop: '6px', fontSize: '12px' } }, attributes.courseFileName )
+										: null,
+									attributes.courseAttachmentId
+										? el(
+											Button,
+											{
+												variant: 'link',
+												isDestructive: true,
+												onClick: onClearCourseMedia
 											},
 											__( 'Remove file', 'iofxmlresults' )
 										)
@@ -115,18 +186,26 @@
 						onChange: function ( val ) {
 							props.setAttributes( { showSplits: val } );
 						}
+					} ),
+					el( ToggleControl, {
+						label: __( 'Show Additional Punches', 'iofxmlresults' ),
+						checked: attributes.showAdditional,
+						onChange: function ( val ) {
+							props.setAttributes( { showAdditional: val } );
+						}
 					} )
 				)
 			);
 
+			var hasAnyFile = attributes.attachmentId || attributes.fileUrl || attributes.courseAttachmentId || attributes.courseFileUrl;
 			var content;
-			if ( ! attributes.attachmentId && ! attributes.fileUrl ) {
+			if ( ! hasAnyFile ) {
 				content = el(
 					Placeholder,
 					{
 						icon: 'list-view',
 						label: __( 'IOF XML Results', 'iofxmlresults' ),
-						instructions: __( 'Select an IOF XML 3.0 ResultList file from the Media Library.', 'iofxmlresults' )
+						instructions: __( 'Select an IOF XML 3.0 ResultList file (and optionally a CourseData file, in any order) from the Media Library.', 'iofxmlresults' )
 					},
 					el(
 						MediaUploadCheck,

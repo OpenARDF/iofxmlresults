@@ -129,23 +129,39 @@ function iofxmlresults_register_block() {
 			'style'           => 'iofxmlresults-style',
 			'render_callback' => 'iofxmlresults_render_block',
 			'attributes'      => array(
-				'attachmentId' => array(
+				'attachmentId'       => array(
 					'type'    => 'integer',
 					'default' => 0,
 				),
-				'fileUrl'      => array(
+				'fileUrl'            => array(
 					'type'    => 'string',
 					'default' => '',
 				),
-				'fileName'     => array(
+				'fileName'           => array(
 					'type'    => 'string',
 					'default' => '',
 				),
-				'showResults'  => array(
+				'courseAttachmentId' => array(
+					'type'    => 'integer',
+					'default' => 0,
+				),
+				'courseFileUrl'      => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+				'courseFileName'     => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+				'showResults'        => array(
 					'type'    => 'boolean',
 					'default' => true,
 				),
-				'showSplits'   => array(
+				'showSplits'         => array(
+					'type'    => 'boolean',
+					'default' => true,
+				),
+				'showAdditional'     => array(
 					'type'    => 'boolean',
 					'default' => true,
 				),
@@ -162,17 +178,23 @@ add_action( 'init', 'iofxmlresults_register_block' );
  * @return string
  */
 function iofxmlresults_render_block( $attributes ) {
-	$attachment_id = ! empty( $attributes['attachmentId'] ) ? (int) $attributes['attachmentId'] : 0;
-	$file_url      = ! empty( $attributes['fileUrl'] ) ? $attributes['fileUrl'] : '';
-	$show_results  = isset( $attributes['showResults'] ) ? (bool) $attributes['showResults'] : true;
-	$show_splits   = isset( $attributes['showSplits'] ) ? (bool) $attributes['showSplits'] : true;
+	$attachment_id        = ! empty( $attributes['attachmentId'] ) ? (int) $attributes['attachmentId'] : 0;
+	$file_url             = ! empty( $attributes['fileUrl'] ) ? $attributes['fileUrl'] : '';
+	$course_attachment_id = ! empty( $attributes['courseAttachmentId'] ) ? (int) $attributes['courseAttachmentId'] : 0;
+	$course_file_url      = ! empty( $attributes['courseFileUrl'] ) ? $attributes['courseFileUrl'] : '';
+	$show_results         = isset( $attributes['showResults'] ) ? (bool) $attributes['showResults'] : true;
+	$show_splits          = isset( $attributes['showSplits'] ) ? (bool) $attributes['showSplits'] : true;
+	$show_additional      = isset( $attributes['showAdditional'] ) ? (bool) $attributes['showAdditional'] : true;
 
 	return iofxmlresults_process_and_render(
 		array(
-			'id'           => $attachment_id,
-			'file'         => $file_url,
-			'show_results' => $show_results,
-			'show_splits'  => $show_splits,
+			'id'              => $attachment_id,
+			'file'            => $file_url,
+			'course_id'       => $course_attachment_id,
+			'course_file'     => $course_file_url,
+			'show_results'    => $show_results,
+			'show_splits'     => $show_splits,
+			'show_additional' => $show_additional,
 		)
 	);
 }
@@ -186,10 +208,13 @@ function iofxmlresults_render_block( $attributes ) {
 function iofxmlresults_shortcode( $atts ) {
 	$atts = shortcode_atts(
 		array(
-			'id'           => 0,
-			'file'         => '',
-			'show_results' => 'true',
-			'show_splits'  => 'true',
+			'id'              => 0,
+			'file'            => '',
+			'course_id'       => 0,
+			'course_file'     => '',
+			'show_results'    => 'true',
+			'show_splits'     => 'true',
+			'show_additional' => 'true',
 		),
 		$atts,
 		'iofxmlresults'
@@ -200,10 +225,13 @@ function iofxmlresults_shortcode( $atts ) {
 
 	return iofxmlresults_process_and_render(
 		array(
-			'id'           => (int) $atts['id'],
-			'file'         => $atts['file'],
-			'show_results' => filter_var( $atts['show_results'], FILTER_VALIDATE_BOOLEAN ),
-			'show_splits'  => filter_var( $atts['show_splits'], FILTER_VALIDATE_BOOLEAN ),
+			'id'              => (int) $atts['id'],
+			'file'            => $atts['file'],
+			'course_id'       => (int) $atts['course_id'],
+			'course_file'     => $atts['course_file'],
+			'show_results'    => filter_var( $atts['show_results'], FILTER_VALIDATE_BOOLEAN ),
+			'show_splits'     => filter_var( $atts['show_splits'], FILTER_VALIDATE_BOOLEAN ),
+			'show_additional' => filter_var( $atts['show_additional'], FILTER_VALIDATE_BOOLEAN ),
 		)
 	);
 }
@@ -287,33 +315,57 @@ function iofxmlresults_resolve_file( $attachment_id, $file_input ) {
  * @return string
  */
 function iofxmlresults_process_and_render( array $args ) {
-	$resolved = iofxmlresults_resolve_file(
-		isset( $args['id'] ) ? $args['id'] : 0,
-		isset( $args['file'] ) ? $args['file'] : ''
+	$inputs = array(
+		array(
+			'id'   => isset( $args['id'] ) ? (int) $args['id'] : 0,
+			'file' => isset( $args['file'] ) ? trim( (string) $args['file'] ) : '',
+		),
+		array(
+			'id'   => isset( $args['course_id'] ) ? (int) $args['course_id'] : 0,
+			'file' => isset( $args['course_file'] ) ? trim( (string) $args['course_file'] ) : '',
+		),
 	);
 
-	if ( is_wp_error( $resolved ) ) {
-		return '<p class="iofxmlresults-error">' . esc_html( $resolved->get_error_message() ) . '</p>';
+	$file_paths     = array();
+	$file_locations = array();
+
+	foreach ( $inputs as $input ) {
+		if ( $input['id'] <= 0 && '' === $input['file'] ) {
+			continue;
+		}
+		$resolved = iofxmlresults_resolve_file( $input['id'], $input['file'] );
+		if ( is_wp_error( $resolved ) ) {
+			return '<p class="iofxmlresults-error">' . esc_html( $resolved->get_error_message() ) . '</p>';
+		}
+		$file_paths[]     = $resolved['path'];
+		$file_locations[] = $resolved['location'];
 	}
 
-	$file_location = $resolved['location'];
-	$file_path     = $resolved['path'];
+	if ( empty( $file_paths ) ) {
+		return '<p class="iofxmlresults-error">' . esc_html__( 'No XML file specified.', 'iofxmlresults' ) . '</p>';
+	}
 
-	$parsed_data = IOFXMLResults_DB::get_cached_data( $file_location );
+	sort( $file_locations, SORT_STRING );
+	$cache_location = implode( '|', $file_locations );
+	$parsed_data    = IOFXMLResults_DB::get_cached_data( $cache_location );
 
 	if ( null === $parsed_data ) {
-		$parsed_data = IOFXMLResults_Parser::parse_file( $file_path );
+		$parsed_data = IOFXMLResults_Parser::parse_files( $file_paths );
 		if ( is_wp_error( $parsed_data ) ) {
-			return '<p class="iofxmlresults-error">' . esc_html( $parsed_data->get_error_message() ) . '</p>';
+			$css_class = ( 'iofxmlresults_missing_result_list' === $parsed_data->get_error_code() )
+				? 'iofxmlresults-notice'
+				: 'iofxmlresults-error';
+			return '<p class="' . esc_attr( $css_class ) . '">' . esc_html( $parsed_data->get_error_message() ) . '</p>';
 		}
-		IOFXMLResults_DB::save_cached_data( $file_location, $parsed_data );
+		IOFXMLResults_DB::save_cached_data( $cache_location, $parsed_data );
 	}
 
 	return IOFXMLResults_Renderer::render(
 		$parsed_data,
 		array(
-			'show_results' => ! empty( $args['show_results'] ),
-			'show_splits'  => ! empty( $args['show_splits'] ),
+			'show_results'    => ! empty( $args['show_results'] ),
+			'show_splits'     => ! empty( $args['show_splits'] ),
+			'show_additional' => ! isset( $args['show_additional'] ) || ! empty( $args['show_additional'] ),
 		)
 	);
 }

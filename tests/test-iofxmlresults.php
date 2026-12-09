@@ -169,14 +169,78 @@ $results_only = IOFXMLResults_Renderer::render( $data, array( 'show_results' => 
 assert_contains( 'iofxmlresults-summary-table', $results_only, 'show_splits=false keeps summary tables' );
 assert_true( false === strpos( $results_only, 'iofxmlresults-splits-table' ), 'show_splits=false omits splits tables' );
 
-// 7. Verify invalid XML and non-ResultList root errors.
+// 7. Verify invalid XML, XMLNS enforcement, and CourseData-only behavior.
 $bad_xml = IOFXMLResults_Parser::parse_xml_string( '<not-valid' );
 assert_true( is_wp_error( $bad_xml ), 'Malformed XML returns WP_Error' );
 assert_same( 'iofxmlresults_invalid_xml', $bad_xml->get_error_code(), 'Malformed XML error code' );
 
-$wrong_root = IOFXMLResults_Parser::parse_xml_string( '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"></CourseData>' );
-assert_true( is_wp_error( $wrong_root ), 'CourseData root returns WP_Error' );
+$missing_ns = IOFXMLResults_Parser::parse_xml_string( '<ResultList><Event><Name>No NS</Name></Event></ResultList>' );
+assert_true( is_wp_error( $missing_ns ), 'ResultList without IOF 3.0 XMLNS returns WP_Error' );
+assert_same( 'iofxmlresults_invalid_xmlns', $missing_ns->get_error_code(), 'Missing XMLNS error code' );
+
+$wrong_ns = IOFXMLResults_Parser::parse_xml_string( '<ResultList xmlns="http://example.com/other"></ResultList>' );
+assert_true( is_wp_error( $wrong_ns ), 'ResultList with wrong XMLNS returns WP_Error' );
+assert_same( 'iofxmlresults_invalid_xmlns', $wrong_ns->get_error_code(), 'Wrong XMLNS error code' );
+
+$wrong_root = IOFXMLResults_Parser::parse_xml_string( '<OtherRoot xmlns="http://www.orienteering.org/datastandard/3.0"></OtherRoot>' );
+assert_true( is_wp_error( $wrong_root ), 'Unsupported root returns WP_Error' );
 assert_same( 'iofxmlresults_unsupported_root', $wrong_root->get_error_code(), 'Unsupported root error code' );
+
+$course_only_xml = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><RaceCourseData><Course><Name>TestCourse</Name><Length>1500</Length><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl><CourseControl type="Finish"><Control>F</Control></CourseControl></Course></RaceCourseData></CourseData>';
+$course_only     = IOFXMLResults_Parser::parse_xml_strings( array( $course_only_xml ) );
+assert_true( is_wp_error( $course_only ), 'CourseData alone does not compute results' );
+assert_same( 'iofxmlresults_missing_result_list', $course_only->get_error_code(), 'CourseData alone returns missing_result_list' );
+
+// 8. Verify CourseData + ResultList in either order aligns splits and flags non-course punches as additional.
+$result_with_extra_xml = '<ResultList xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>CourseData Test</Name><StartTime><Date>2026-12-08</Date></StartTime></Event><ClassResult><Class><Name>TestCourse</Name></Class><PersonResult><Person><Name><Given>Runner</Given><Family>One</Family></Name></Person><Result><Time>600</Time><TimeBehind>0</TimeBehind><Position>1</Position><Status>OK</Status><SplitTime><ControlCode>31</ControlCode><Time>200</Time></SplitTime><SplitTime><ControlCode>99</ControlCode><Time>300</Time></SplitTime><SplitTime><ControlCode>32</ControlCode><Time>450</Time></SplitTime><ControlCard>1000010</ControlCard></Result></PersonResult><PersonResult><Person><Name><Given>Runner</Given><Family>Two</Family></Name></Person><Result><Time>700</Time><TimeBehind>100</TimeBehind><Position>2</Position><Status>OK</Status><SplitTime><ControlCode>32</ControlCode><Time>500</Time></SplitTime><ControlCard>1000011</ControlCard></Result></PersonResult></ClassResult></ResultList>';
+
+$order_a = IOFXMLResults_Parser::parse_xml_strings( array( $course_only_xml, $result_with_extra_xml ) );
+$order_b = IOFXMLResults_Parser::parse_xml_strings( array( $result_with_extra_xml, $course_only_xml ) );
+assert_true( ! is_wp_error( $order_a ) && ! is_wp_error( $order_b ), 'CourseData + ResultList parse in any order' );
+assert_same( $order_a, $order_b, 'Order of CourseData and ResultList produces identical output' );
+
+$tc = $order_a['classes'][0];
+assert_same( 1500, $tc['length_meters'], 'Length inherited from CourseData when omitted in ResultList' );
+assert_same( 2, $tc['number_of_controls'], 'Control count comes from CourseData (2)' );
+assert_same( 1, count( $tc['runners'][0]['additional_splits'] ), 'Non-course punch 99 moved to additional_splits' );
+assert_same( '99', $tc['runners'][0]['additional_splits'][0]['code'], 'Additional split code is 99' );
+assert_same( null, $tc['runners'][1]['legs'][0]['cum'], 'Runner Two skipped control 31 aligned as missing' );
+assert_same( 500, $tc['runners'][1]['legs'][1]['cum'], 'Runner Two control 32 aligned to column 2' );
+
+$with_add    = IOFXMLResults_Renderer::render( $order_a, array( 'show_additional' => true ) );
+$without_add = IOFXMLResults_Renderer::render( $order_a, array( 'show_additional' => false ) );
+assert_contains( '*99', $with_add, 'show_additional=true displays *99' );
+assert_true( false === strpos( $without_add, '*99' ), 'show_additional=false skips *99' );
+
+// 9. Verify fixture-coursedata.xml + fixture-results.xml via parse_files() in both orders.
+$course_fixture_path = __DIR__ . '/fixture-coursedata.xml';
+$files_course_only   = IOFXMLResults_Parser::parse_files( array( $course_fixture_path ) );
+assert_true( is_wp_error( $files_course_only ), 'parse_files with only fixture-coursedata.xml returns WP_Error' );
+assert_same( 'iofxmlresults_missing_result_list', $files_course_only->get_error_code(), 'parse_files with only CourseData returns missing_result_list' );
+
+$files_cd_first = IOFXMLResults_Parser::parse_files( array( $course_fixture_path, $fixture_path ) );
+$files_rl_first = IOFXMLResults_Parser::parse_files( array( $fixture_path, $course_fixture_path ) );
+assert_true( ! is_wp_error( $files_cd_first ) && ! is_wp_error( $files_rl_first ), 'parse_files with both fixtures succeeds in any order' );
+assert_same( $files_cd_first, $files_rl_first, 'parse_files produces identical output regardless of file order' );
+assert_same( 2310, $files_cd_first['classes'][0]['ideal_total'], '01_White ideal time preserved with CourseData fixture' );
+assert_same( 242, $files_cd_first['classes'][0]['controls'][0]['leg_length'], '01_White leg_length from CourseData fixture populated' );
+
+// 10. Verify a punch on another course's control (85 from 02_Yellow) by a 01_White participant is NOT added to 01_White's splits table.
+$white_extra_other_course_xml = '<ResultList xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>Extra Other Course Control</Name><StartTime><Date>2026-12-09</Date></StartTime></Event><ClassResult><Class><Name>01_White</Name></Class><PersonResult><Person><Name><Given>Runner</Given><Family>Stray</Family></Name></Person><Result><Time>2500</Time><TimeBehind>0</TimeBehind><Position>1</Position><Status>OK</Status><SplitTime><ControlCode>54</ControlCode><Time>175</Time></SplitTime><SplitTime><ControlCode>72</ControlCode><Time>254</Time></SplitTime><SplitTime><ControlCode>85</ControlCode><Time>350</Time></SplitTime><SplitTime><ControlCode>31</ControlCode><Time>506</Time></SplitTime><SplitTime><ControlCode>35</ControlCode><Time>743</Time></SplitTime><SplitTime><ControlCode>40</ControlCode><Time>970</Time></SplitTime><SplitTime><ControlCode>76</ControlCode><Time>1132</Time></SplitTime><SplitTime><ControlCode>36</ControlCode><Time>1439</Time></SplitTime><SplitTime><ControlCode>37</ControlCode><Time>1859</Time></SplitTime><SplitTime><ControlCode>41</ControlCode><Time>2120</Time></SplitTime><SplitTime><ControlCode>50</ControlCode><Time>2251</Time></SplitTime><ControlCard>1000099</ControlCard></Result></PersonResult></ClassResult></ResultList>';
+$other_course_parsed          = IOFXMLResults_Parser::parse_xml_strings( array( file_get_contents( $course_fixture_path ), $white_extra_other_course_xml ) );
+assert_true( ! is_wp_error( $other_course_parsed ), '01_White with stray 02_Yellow control 85 parses cleanly' );
+
+$stray_white = $other_course_parsed['classes'][0];
+assert_same( 10, $stray_white['number_of_controls'], '01_White still has 10 controls (85 not added to course)' );
+assert_same( 10, count( $stray_white['controls'] ), '01_White controls list still has 10 entries' );
+assert_same( array(), array_values( array_filter( $stray_white['controls'], function ( $c ) { return '85' === $c['code']; } ) ), 'Control 85 is not in 01_White controls' );
+assert_same( 1, count( $stray_white['runners'][0]['additional_splits'] ), 'Control 85 moved to additional_splits' );
+assert_same( '85', $stray_white['runners'][0]['additional_splits'][0]['code'], 'Additional split is 85' );
+
+$stray_html_no_add = IOFXMLResults_Renderer::render( $other_course_parsed, array( 'show_additional' => false ) );
+assert_contains( '2.6 km 10 C', $stray_html_no_add, 'Splits table header shows 10 C for 01_White' );
+assert_true( false === strpos( $stray_html_no_add, '(85)' ), 'Control 85 is not added as a column in 01_White splits table' );
+assert_true( false === strpos( $stray_html_no_add, '*85' ), 'Control 85 is omitted when show_additional=false' );
 
 echo sprintf( "Tests finished: %d passed, %d failed.\n", $passed, $failed );
 exit( $failed > 0 ? 1 : 0 );

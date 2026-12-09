@@ -1,6 +1,6 @@
 <?php
 /**
- * IOF XML 3.0 ResultList parser.
+ * IOF XML 3.0 ResultList and CourseData parser.
  *
  * @package IOFXMLResults
  */
@@ -12,31 +12,114 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IOFXMLResults_Parser {
 
 	/**
-	 * Parse an IOF XML 3.0 ResultList file from a local filesystem path.
+	 * Required IOF XML 3.0 namespace URI.
+	 */
+	const IOF_XMLNS = 'http://www.orienteering.org/datastandard/3.0';
+
+	/**
+	 * Parse a single IOF XML 3.0 ResultList file from a local filesystem path.
 	 *
 	 * @param string $file_path Absolute path to XML file.
 	 * @return array|WP_Error Structured event/class/runner/split data or WP_Error.
 	 */
 	public static function parse_file( $file_path ) {
-		if ( ! file_exists( $file_path ) || ! is_readable( $file_path ) ) {
-			return new WP_Error( 'iofxmlresults_file_not_found', __( 'XML file could not be read from disk.', 'iofxmlresults' ) );
-		}
-
-		$xml_content = file_get_contents( $file_path );
-		if ( false === $xml_content || '' === trim( $xml_content ) ) {
-			return new WP_Error( 'iofxmlresults_empty_file', __( 'XML file is empty.', 'iofxmlresults' ) );
-		}
-
-		return self::parse_xml_string( $xml_content );
+		return self::parse_files( array( $file_path ) );
 	}
 
 	/**
-	 * Parse an IOF XML 3.0 ResultList XML string.
+	 * Parse one or more IOF XML 3.0 files (ResultList and optional CourseData) in any order.
+	 *
+	 * Results are only computed when a ResultList XML file is present.
+	 *
+	 * @param array $file_paths List of local filesystem paths.
+	 * @return array|WP_Error Structured event/class/runner/split data or WP_Error.
+	 */
+	public static function parse_files( array $file_paths ) {
+		$xml_strings = array();
+
+		foreach ( $file_paths as $file_path ) {
+			$file_path = trim( (string) $file_path );
+			if ( '' === $file_path ) {
+				continue;
+			}
+			if ( ! file_exists( $file_path ) || ! is_readable( $file_path ) ) {
+				return new WP_Error( 'iofxmlresults_file_not_found', __( 'XML file could not be read from disk.', 'iofxmlresults' ) );
+			}
+			$content = file_get_contents( $file_path );
+			if ( false === $content || '' === trim( $content ) ) {
+				return new WP_Error( 'iofxmlresults_empty_file', __( 'XML file is empty.', 'iofxmlresults' ) );
+			}
+			$xml_strings[] = $content;
+		}
+
+		return self::parse_xml_strings( $xml_strings );
+	}
+
+	/**
+	 * Parse a single IOF XML 3.0 ResultList XML string.
 	 *
 	 * @param string $xml_content Raw XML string.
 	 * @return array|WP_Error
 	 */
 	public static function parse_xml_string( $xml_content ) {
+		return self::parse_xml_strings( array( $xml_content ) );
+	}
+
+	/**
+	 * Parse one or more IOF XML 3.0 XML strings (ResultList and optional CourseData) in any order.
+	 *
+	 * @param array $xml_strings List of raw XML strings.
+	 * @return array|WP_Error
+	 */
+	public static function parse_xml_strings( array $xml_strings ) {
+		$result_list_xml = null;
+		$course_data_xml = null;
+
+		foreach ( $xml_strings as $xml_content ) {
+			$xml = self::load_and_validate_xml( $xml_content );
+			if ( is_wp_error( $xml ) ) {
+				return $xml;
+			}
+
+			$root_name = $xml->getName();
+			if ( 'ResultList' === $root_name ) {
+				$result_list_xml = $xml;
+			} elseif ( 'CourseData' === $root_name ) {
+				$course_data_xml = $xml;
+			} else {
+				return new WP_Error(
+					'iofxmlresults_unsupported_root',
+					sprintf(
+						/* translators: %s: XML root element name */
+						__( 'Expected IOF XML 3.0 ResultList or CourseData root element, found <%s>.', 'iofxmlresults' ),
+						$root_name
+					)
+				);
+			}
+		}
+
+		if ( null === $result_list_xml ) {
+			return new WP_Error(
+				'iofxmlresults_missing_result_list',
+				__( 'A ResultList XML file is required before results can be computed.', 'iofxmlresults' )
+			);
+		}
+
+		$courses_by_name = array();
+		if ( null !== $course_data_xml ) {
+			$courses_by_name = self::parse_course_data_element( $course_data_xml );
+		}
+
+		return self::parse_result_list_element( $result_list_xml, $courses_by_name );
+	}
+
+	/**
+	 * Load an XML string and enforce the IOF XML 3.0 namespace.
+	 *
+	 * @param string $xml_content Raw XML string.
+	 * @return SimpleXMLElement|WP_Error
+	 */
+	private static function load_and_validate_xml( $xml_content ) {
 		$prev_use_errors = libxml_use_internal_errors( true );
 		$xml             = simplexml_load_string( $xml_content, 'SimpleXMLElement', LIBXML_NOCDATA );
 
@@ -50,25 +133,101 @@ class IOFXMLResults_Parser {
 
 		libxml_use_internal_errors( $prev_use_errors );
 
-		$root_name = $xml->getName();
-		if ( 'ResultList' !== $root_name ) {
+		$namespaces = $xml->getNamespaces( false );
+		if ( ! in_array( self::IOF_XMLNS, $namespaces, true ) ) {
 			return new WP_Error(
-				'iofxmlresults_unsupported_root',
+				'iofxmlresults_invalid_xmlns',
 				sprintf(
-					/* translators: %s: XML root element name */
-					__( 'Expected IOF XML 3.0 ResultList root element, found <%s>.', 'iofxmlresults' ),
-					$root_name
+					/* translators: %s: expected XML namespace URI */
+					__( 'XML file must use the IOF 3.0 namespace (%s).', 'iofxmlresults' ),
+					self::IOF_XMLNS
 				)
 			);
 		}
 
-		$event_name = isset( $xml->Event->Name ) ? trim( (string) $xml->Event->Name ) : __( 'Event', 'iofxmlresults' );
-		$event_date = isset( $xml->Event->StartTime->Date ) ? trim( (string) $xml->Event->StartTime->Date ) : '';
+		return $xml;
+	}
+
+	/**
+	 * Parse a CourseData root element into a map of courses keyed by course name.
+	 *
+	 * @param SimpleXMLElement $xml CourseData XML element.
+	 * @return array
+	 */
+	private static function parse_course_data_element( SimpleXMLElement $xml ) {
+		$ns      = $xml->children( self::IOF_XMLNS );
+		$courses = array();
+
+		if ( ! isset( $ns->RaceCourseData ) ) {
+			return $courses;
+		}
+
+		foreach ( $ns->RaceCourseData as $race_course_data ) {
+			$rcd_ns = $race_course_data->children( self::IOF_XMLNS );
+			foreach ( $rcd_ns->Course as $course ) {
+				$c_ns        = $course->children( self::IOF_XMLNS );
+				$course_name = isset( $c_ns->Name ) ? trim( (string) $c_ns->Name ) : '';
+				if ( '' === $course_name ) {
+					continue;
+				}
+
+				$length_meters = isset( $c_ns->Length ) ? (int) $c_ns->Length : 0;
+				$controls      = array();
+				$finish_leg    = null;
+				$ctrl_num      = 0;
+
+				foreach ( $c_ns->CourseControl as $course_control ) {
+					$cc_attrs = $course_control->attributes();
+					$type     = isset( $cc_attrs['type'] ) ? (string) $cc_attrs['type'] : 'Control';
+					$cc_ns    = $course_control->children( self::IOF_XMLNS );
+					$code   = isset( $cc_ns->Control ) ? trim( (string) $cc_ns->Control ) : '';
+					$leg_m  = isset( $cc_ns->LegLength ) ? (int) $cc_ns->LegLength : null;
+
+					if ( 'Control' === $type && '' !== $code ) {
+						++$ctrl_num;
+						$controls[] = array(
+							'num'        => $ctrl_num,
+							'code'       => $code,
+							'leg_length' => $leg_m,
+						);
+					} elseif ( 'Finish' === $type ) {
+						$finish_leg = $leg_m;
+					}
+				}
+
+				$courses[ $course_name ] = array(
+					'name'               => $course_name,
+					'length_meters'      => $length_meters,
+					'number_of_controls' => count( $controls ),
+					'controls'           => $controls,
+					'finish_leg_length'  => $finish_leg,
+				);
+			}
+		}
+
+		return $courses;
+	}
+
+	/**
+	 * Parse a ResultList root element using optional CourseData definitions.
+	 *
+	 * @param SimpleXMLElement $xml             ResultList XML element.
+	 * @param array            $courses_by_name Optional CourseData map keyed by course name.
+	 * @return array
+	 */
+	private static function parse_result_list_element( SimpleXMLElement $xml, array $courses_by_name = array() ) {
+		$ns         = $xml->children( self::IOF_XMLNS );
+		$event_ns   = isset( $ns->Event ) ? $ns->Event->children( self::IOF_XMLNS ) : null;
+		$event_name = ( $event_ns && isset( $event_ns->Name ) ) ? trim( (string) $event_ns->Name ) : __( 'Event', 'iofxmlresults' );
+		$event_date = '';
+		if ( $event_ns && isset( $event_ns->StartTime ) ) {
+			$st_ns      = $event_ns->StartTime->children( self::IOF_XMLNS );
+			$event_date = isset( $st_ns->Date ) ? trim( (string) $st_ns->Date ) : '';
+		}
 
 		$classes = array();
-
-		foreach ( $xml->ClassResult as $class_result ) {
-			$classes[] = self::parse_class_result( $class_result );
+		foreach ( $ns->ClassResult as $class_result ) {
+			$classes[] = self::parse_class_result( $class_result, $courses_by_name );
 		}
 
 		return array(
@@ -81,34 +240,63 @@ class IOFXMLResults_Parser {
 	/**
 	 * Parse a single ClassResult node and compute split rankings & ideal times.
 	 *
-	 * @param SimpleXMLElement $class_result ClassResult XML element.
+	 * @param SimpleXMLElement $class_result    ClassResult XML element.
+	 * @param array            $courses_by_name Optional CourseData map keyed by course name.
 	 * @return array
 	 */
-	private static function parse_class_result( $class_result ) {
-		$class_name = isset( $class_result->Class->Name ) ? trim( (string) $class_result->Class->Name ) : '';
-		if ( '' === $class_name && isset( $class_result->Course->Name ) ) {
-			$class_name = trim( (string) $class_result->Course->Name );
+	private static function parse_class_result( SimpleXMLElement $class_result, array $courses_by_name = array() ) {
+		$cr_ns       = $class_result->children( self::IOF_XMLNS );
+		$class_name  = ( isset( $cr_ns->Class ) && isset( $cr_ns->Class->children( self::IOF_XMLNS )->Name ) )
+			? trim( (string) $cr_ns->Class->children( self::IOF_XMLNS )->Name )
+			: '';
+		$course_ns   = isset( $cr_ns->Course ) ? $cr_ns->Course->children( self::IOF_XMLNS ) : null;
+		$course_name = ( $course_ns && isset( $course_ns->Name ) ) ? trim( (string) $course_ns->Name ) : '';
+
+		if ( '' === $class_name ) {
+			$class_name = $course_name;
 		}
 
-		$length_meters       = isset( $class_result->Course->Length ) ? (int) $class_result->Course->Length : 0;
-		$number_of_controls  = isset( $class_result->Course->NumberOfControls ) ? (int) $class_result->Course->NumberOfControls : 0;
-		$controls            = array();
-		$controls_discovered = false;
+		$course_def = null;
+		if ( '' !== $course_name && isset( $courses_by_name[ $course_name ] ) ) {
+			$course_def = $courses_by_name[ $course_name ];
+		} elseif ( '' !== $class_name && isset( $courses_by_name[ $class_name ] ) ) {
+			$course_def = $courses_by_name[ $class_name ];
+		}
+
+		$length_meters      = ( $course_ns && isset( $course_ns->Length ) ) ? (int) $course_ns->Length : 0;
+		$number_of_controls = ( $course_ns && isset( $course_ns->NumberOfControls ) ) ? (int) $course_ns->NumberOfControls : 0;
+		$controls           = array();
+
+		if ( null !== $course_def ) {
+			if ( 0 === $length_meters && $course_def['length_meters'] > 0 ) {
+				$length_meters = $course_def['length_meters'];
+			}
+			if ( $course_def['number_of_controls'] > 0 ) {
+				$number_of_controls = $course_def['number_of_controls'];
+			}
+			$controls = $course_def['controls'];
+		}
+
+		$controls_discovered = ! empty( $controls );
 		$runners             = array();
 
-		foreach ( $class_result->PersonResult as $person_result ) {
-			$given  = isset( $person_result->Person->Name->Given ) ? trim( (string) $person_result->Person->Name->Given ) : '';
-			$family = isset( $person_result->Person->Name->Family ) ? trim( (string) $person_result->Person->Name->Family ) : '';
-			$name   = trim( $given . ' ' . $family );
+		foreach ( $cr_ns->PersonResult as $person_result ) {
+			$pr_ns     = $person_result->children( self::IOF_XMLNS );
+			$person_ns = isset( $pr_ns->Person ) ? $pr_ns->Person->children( self::IOF_XMLNS ) : null;
+			$name_ns   = ( $person_ns && isset( $person_ns->Name ) ) ? $person_ns->Name->children( self::IOF_XMLNS ) : null;
+			$given     = ( $name_ns && isset( $name_ns->Given ) ) ? trim( (string) $name_ns->Given ) : '';
+			$family    = ( $name_ns && isset( $name_ns->Family ) ) ? trim( (string) $name_ns->Family ) : '';
+			$name      = trim( $given . ' ' . $family );
 
-			$club = '';
-			if ( isset( $person_result->Organisation->ShortName ) && '' !== trim( (string) $person_result->Organisation->ShortName ) ) {
-				$club = trim( (string) $person_result->Organisation->ShortName );
-			} elseif ( isset( $person_result->Organisation->Name ) ) {
-				$club = trim( (string) $person_result->Organisation->Name );
+			$club   = '';
+			$org_ns = isset( $pr_ns->Organisation ) ? $pr_ns->Organisation->children( self::IOF_XMLNS ) : null;
+			if ( $org_ns && isset( $org_ns->ShortName ) && '' !== trim( (string) $org_ns->ShortName ) ) {
+				$club = trim( (string) $org_ns->ShortName );
+			} elseif ( $org_ns && isset( $org_ns->Name ) ) {
+				$club = trim( (string) $org_ns->Name );
 			}
 
-			$res        = $person_result->Result;
+			$res        = $pr_ns->Result->children( self::IOF_XMLNS );
 			$status     = isset( $res->Status ) ? trim( (string) $res->Status ) : 'OK';
 			$position   = isset( $res->Position ) && '' !== trim( (string) $res->Position ) ? (int) $res->Position : null;
 			$time_sec   = isset( $res->Time ) && '' !== trim( (string) $res->Time ) ? (int) $res->Time : null;
@@ -118,19 +306,20 @@ class IOFXMLResults_Parser {
 			$start_ts  = isset( $res->StartTime ) ? strtotime( (string) $res->StartTime ) : false;
 			$finish_ts = isset( $res->FinishTime ) ? strtotime( (string) $res->FinishTime ) : false;
 
-			// If Time is omitted (e.g., MP with StartTime & FinishTime), compute elapsed seconds for the Finish cell in splits.
 			$elapsed_sec = $time_sec;
 			if ( null === $elapsed_sec && false !== $start_ts && false !== $finish_ts && $finish_ts >= $start_ts ) {
 				$elapsed_sec = $finish_ts - $start_ts;
 			}
 
-			$regular_splits    = array();
+			$raw_splits        = array();
 			$additional_splits = array();
 
 			foreach ( $res->SplitTime as $split ) {
-				$split_status = isset( $split['status'] ) ? (string) $split['status'] : '';
-				$code         = isset( $split->ControlCode ) ? trim( (string) $split->ControlCode ) : '';
-				$split_time   = isset( $split->Time ) && '' !== trim( (string) $split->Time ) ? (int) $split->Time : null;
+				$sp_attrs     = $split->attributes();
+				$split_status = isset( $sp_attrs['status'] ) ? (string) $sp_attrs['status'] : '';
+				$sp_ns        = $split->children( self::IOF_XMLNS );
+				$code         = isset( $sp_ns->ControlCode ) ? trim( (string) $sp_ns->ControlCode ) : '';
+				$split_time   = isset( $sp_ns->Time ) && '' !== trim( (string) $sp_ns->Time ) ? (int) $sp_ns->Time : null;
 
 				if ( 'Additional' === $split_status ) {
 					$additional_splits[] = array(
@@ -138,7 +327,7 @@ class IOFXMLResults_Parser {
 						'time' => $split_time,
 					);
 				} else {
-					$regular_splits[] = array(
+					$raw_splits[] = array(
 						'code'    => $code,
 						'time'    => ( 'Missing' === $split_status ) ? null : $split_time,
 						'missing' => ( 'Missing' === $split_status || null === $split_time ),
@@ -146,14 +335,23 @@ class IOFXMLResults_Parser {
 				}
 			}
 
-			if ( ! $controls_discovered && ! empty( $regular_splits ) ) {
-				foreach ( $regular_splits as $idx => $sp ) {
+			if ( ! $controls_discovered && ! empty( $raw_splits ) ) {
+				foreach ( $raw_splits as $idx => $sp ) {
 					$controls[] = array(
 						'num'  => $idx + 1,
 						'code' => $sp['code'],
 					);
 				}
 				$controls_discovered = true;
+			}
+
+			if ( null !== $course_def && ! empty( $controls ) ) {
+				list( $regular_splits, $extra_from_course ) = self::align_splits_to_course( $raw_splits, $controls );
+				if ( ! empty( $extra_from_course ) ) {
+					$additional_splits = array_merge( $additional_splits, $extra_from_course );
+				}
+			} else {
+				$regular_splits = $raw_splits;
 			}
 
 			// Compute leg split times (delta from previous control).
@@ -180,7 +378,6 @@ class IOFXMLResults_Parser {
 				}
 			}
 
-			// Finish leg.
 			$finish_leg = null;
 			if ( null !== $elapsed_sec && $prev_ok && $elapsed_sec >= $prev_time ) {
 				$finish_leg = $elapsed_sec - $prev_time;
@@ -206,7 +403,6 @@ class IOFXMLResults_Parser {
 			$number_of_controls = count( $controls );
 		}
 
-		// Rank cumulative and leg splits across all runners in this class.
 		$num_ctrl       = count( $controls );
 		$ideal_legs     = array();
 		$ideal_total    = 0;
@@ -214,7 +410,7 @@ class IOFXMLResults_Parser {
 
 		for ( $c = 0; $c < $num_ctrl; $c++ ) {
 			self::rank_split_column( $runners, $c, 'cum' );
-			$best_leg = self::rank_split_column( $runners, $c, 'leg' );
+			$best_leg         = self::rank_split_column( $runners, $c, 'leg' );
 			$ideal_legs[ $c ] = $best_leg;
 			if ( null !== $best_leg ) {
 				$ideal_total += $best_leg;
@@ -223,7 +419,6 @@ class IOFXMLResults_Parser {
 			}
 		}
 
-		// Rank Finish cumulative (only OK runners get Finish cum rank & behind) and Finish leg.
 		self::rank_finish_column( $runners, 'finish_cum', true );
 		$best_finish_leg = self::rank_finish_column( $runners, 'finish_leg', false );
 		if ( null !== $best_finish_leg ) {
@@ -245,11 +440,71 @@ class IOFXMLResults_Parser {
 	}
 
 	/**
+	 * Align a runner's raw SplitTime list to the authoritative CourseData control sequence.
+	 *
+	 * Splits that do not match the ordered course controls are returned as additional splits.
+	 *
+	 * @param array $raw_splits Raw splits from ResultList.
+	 * @param array $controls   Ordered course controls from CourseData.
+	 * @return array Tuple of [ aligned_regular_splits, extra_additional_splits ].
+	 */
+	private static function align_splits_to_course( array $raw_splits, array $controls ) {
+		$aligned    = array();
+		$additional = array();
+		$raw_count  = count( $raw_splits );
+		$raw_idx    = 0;
+
+		foreach ( $controls as $ctrl ) {
+			$target_code = $ctrl['code'];
+			$matched_idx = null;
+
+			for ( $i = $raw_idx; $i < $raw_count; $i++ ) {
+				if ( $raw_splits[ $i ]['code'] === $target_code ) {
+					$matched_idx = $i;
+					break;
+				}
+			}
+
+			if ( null !== $matched_idx ) {
+				// Any punches between $raw_idx and $matched_idx that weren't in the course sequence are extra punches.
+				for ( $j = $raw_idx; $j < $matched_idx; $j++ ) {
+					if ( ! $raw_splits[ $j ]['missing'] ) {
+						$additional[] = array(
+							'code' => $raw_splits[ $j ]['code'],
+							'time' => $raw_splits[ $j ]['time'],
+						);
+					}
+				}
+				$aligned[] = $raw_splits[ $matched_idx ];
+				$raw_idx   = $matched_idx + 1;
+			} else {
+				$aligned[] = array(
+					'code'    => $target_code,
+					'time'    => null,
+					'missing' => true,
+				);
+			}
+		}
+
+		// Any trailing punches after the last course control are also additional punches.
+		for ( $k = $raw_idx; $k < $raw_count; $k++ ) {
+			if ( ! $raw_splits[ $k ]['missing'] ) {
+				$additional[] = array(
+					'code' => $raw_splits[ $k ]['code'],
+					'time' => $raw_splits[ $k ]['time'],
+				);
+			}
+		}
+
+		return array( $aligned, $additional );
+	}
+
+	/**
 	 * Rank a control column (cumulative or leg) across runners.
 	 *
-	 * @param array  $runners Runners array passed by reference.
+	 * @param array  $runners  Runners array passed by reference.
 	 * @param int    $ctrl_idx Control index.
-	 * @param string $type 'cum' or 'leg'.
+	 * @param string $type     'cum' or 'leg'.
 	 * @return int|null Best time in seconds, or null if none.
 	 */
 	private static function rank_split_column( array &$runners, $ctrl_idx, $type ) {
@@ -287,7 +542,7 @@ class IOFXMLResults_Parser {
 	 * Rank the Finish column (cumulative or leg) across runners.
 	 *
 	 * @param array  $runners Runners array passed by reference.
-	 * @param string $field 'finish_cum' or 'finish_leg'.
+	 * @param string $field   'finish_cum' or 'finish_leg'.
 	 * @param bool   $ok_only Whether only OK runners should be ranked.
 	 * @return int|null Best time in seconds, or null if none.
 	 */

@@ -1,3 +1,4 @@
 .DS_Store
 *.xml
 !tests/fixture-results.xml
+!tests/fixture-coursedata.xml
