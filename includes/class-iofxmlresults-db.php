@@ -117,11 +117,11 @@ class IOFXMLResults_DB {
 			return;
 		}
 		self::clear_all_data();
-		// This hook runs in the outgoing code. v1.1.0 uses this option to decide whether
-		// to rebuild its identical table. Leave the empty, compatible table ready for rollback.
+		// This hook runs in the outgoing code. These upstream versions use this option
+		// to decide whether to rebuild the same table, so leave it ready for rollback.
 		$incoming = get_file_data( IOFXMLRESULTS_PLUGIN_FILE, array( 'version' => 'Version' ) );
-		if ( '1.1.0' === $incoming['version'] ) {
-			update_option( self::OPTION_VERSION, '1.1.0' );
+		if ( in_array( $incoming['version'], array( '1.1.0', '1.2.4' ), true ) ) {
+			update_option( self::OPTION_VERSION, $incoming['version'] );
 		} else {
 			delete_option( self::OPTION_VERSION );
 		}
