@@ -444,6 +444,8 @@ function iofxmlresults_process_and_render( array $args ) {
 	$radio = in_array( $presentation, array( 'radio', 'classic', 'foxoring', 'sprint' ), true );
 	$legacy = ! empty( $args['radio_publication'] ) || count( $inputs ) > 1;
 	$modern = 'modern' === ( $args['layout'] ?? 'classic' ) || $radio || 'score' === $presentation;
+	// A searchable embed can attach CourseData for its class diagrams without opting into runner routes.
+	$auto_radio = 'auto' === $presentation && ( ! empty( $args['radio_publication'] ) || ( $legacy && ! $modern ) );
 	$orders = $modern ? iofxmlresults_course_orders( $args['course_order'] ?? 'auto', $args['class_orders'] ?? '' ) : array();
 	if ( 'fixed' === $presentation || 'score' === $presentation ) {
 		$orders = array( '*' => 'score' === $presentation ? 'any' : 'fixed' );
@@ -493,13 +495,13 @@ function iofxmlresults_process_and_render( array $args ) {
 		$file = iofxmlresults_media_file( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
 		$course_bytes = $file ? IOFXMLResults_Parser::read_file( $file ) : null;
 	}
-	$radio_presentation = $radio ? $presentation : ( $legacy && 'auto' === $presentation ? 'auto' : '' );
+	$radio_presentation = $radio ? $presentation : ( $auto_radio ? 'auto' : '' );
 	$radio_courses = array();
 	if ( $radio_presentation && is_string( $course_bytes ) ) {
 		$trusted = $radio || '' !== IOFXMLResults_Radio::format( $publication ) || IOFXMLResults_Radio::is_exporter( $parsed_data['creator'] );
 		$radio_courses = IOFXMLResults_Course_Data::radio_courses( $course_bytes, $parsed_data, $trusted );
 	}
-	if ( $legacy && 'auto' === $presentation ) {
+	if ( $auto_radio ) {
 		$modern = $modern || '' !== IOFXMLResults_Radio::format( $publication );
 		foreach ( $radio_courses as $course ) {
 			$modern = $modern || ( empty( $course['scored_course'] ) && in_array( 'FinishBeacon', array_column( $course['visits'], 'role' ), true ) );

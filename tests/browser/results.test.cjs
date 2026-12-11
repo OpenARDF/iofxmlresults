@@ -504,10 +504,12 @@ test('the editor can remove and reselect the CourseData attachment and change di
   await dialog.getByRole('searchbox').fill('course-diagrams');
   await dialog.locator('.attachment').filter({ hasText: 'course-diagrams.xml' }).first().click();
   await dialog.locator('.media-button-select').click();
-  await view.locator('figure svg line').first().waitFor({ state: 'attached' });
+  const courseFigure = view.locator('figure.iof-course-diagram');
+  await courseFigure.locator('svg line').first().waitFor({ state: 'attached' });
   await page.getByLabel('Diagram course type').selectOption('score');
-  await view.locator('figure svg line').first().waitFor({ state: 'detached' });
-  await view.locator('figure svg polygon').waitFor();
+  await courseFigure.locator('svg line').first().waitFor({ state: 'detached' });
+  await courseFigure.locator('svg polygon').waitFor();
+  assert.equal(await view.locator('.iof-runner-route').count(), 0);
 });
 
 test('paired Score-O XML works through a block and a reversed shortcode', async t => {
