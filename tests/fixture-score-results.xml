@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ResultList xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0" creator="TestFixture">
+  <Event>
+    <Name>Test Score-O (Dec 2026)</Name>
+    <StartTime>
+      <Date>2026-12-06</Date>
+      <Time>10:00:00-05:00</Time>
+    </StartTime>
+  </Event>
+  <ClassResult>
+    <Class>
+      <Name>Score-2Hr</Name>
+    </Class>
+    <Course>
+      <Name>Score-2Hr</Name>
+      <NumberOfControls>7</NumberOfControls>
+    </Course>
+    <PersonResult>
+      <Person>
+        <Name>
+          <Given>Runner</Given>
+          <Family>Sierra</Family>
+        </Name>
+      </Person>
+      <Result>
+        <Time>1000</Time>
+        <TimeBehind>0</TimeBehind>
+        <Position>1</Position>
+        <Status>OK</Status>
+        <Score type="Score">29</Score>
+        <Score type="Penalty">0</Score>
+        <SplitTime><ControlCode>56</ControlCode><Time>80</Time></SplitTime>
+        <SplitTime><ControlCode>47</ControlCode><Time>320</Time></SplitTime>
+        <SplitTime><ControlCode>46</ControlCode><Time>560</Time></SplitTime>
+        <SplitTime><ControlCode>903</ControlCode><Time>860</Time></SplitTime>
+        <ControlCard>8000001</ControlCard>
+      </Result>
+    </PersonResult>
+    <PersonResult>
+      <Person>
+        <Name>
+          <Given>Runner</Given>
+          <Family>Tango</Family>
+        </Name>
+      </Person>
+      <Result>
+        <Time>1150</Time>
+        <TimeBehind>150</TimeBehind>
+        <Position>2</Position>
+        <Status>OK</Status>
+        <Score type="Score">26</Score>
+        <Score type="Penalty">4</Score>
+        <SplitTime><ControlCode>56</ControlCode><Time>120</Time></SplitTime>
+        <SplitTime><ControlCode>47</ControlCode><Time>360</Time></SplitTime>
+        <SplitTime><ControlCode>66</ControlCode><Time>600</Time></SplitTime>
+        <SplitTime><ControlCode>36</ControlCode><Time>800</Time></SplitTime>
+        <SplitTime status="Additional"><ControlCode>39</ControlCode><Time>900</Time></SplitTime>
+        <ControlCard>8000002</ControlCard>
+      </Result>
+    </PersonResult>
+    <PersonResult>
+      <Person>
+        <Name>
+          <Given>Runner</Given>
+          <Family>Uniform</Family>
+        </Name>
+      </Person>
+      <Result>
+        <Time>900</Time>
+        <TimeBehind>-100</TimeBehind>
+        <Position>3</Position>
+        <Status>OK</Status>
+        <Score type="Score">8</Score>
+        <Score type="Penalty">0</Score>
+        <SplitTime><ControlCode>66</ControlCode><Time>200</Time></SplitTime>
+        <SplitTime><ControlCode>36</ControlCode><Time>450</Time></SplitTime>
+        <SplitTime><ControlCode>39</ControlCode><Time>650</Time></SplitTime>
+        <ControlCard>8000003</ControlCard>
+      </Result>
+    </PersonResult>
+  </ClassResult>
+</ResultList>

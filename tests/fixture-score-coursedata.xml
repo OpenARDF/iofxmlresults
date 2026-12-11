@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CourseData xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0" creator="TestFixture">
+  <Event>
+    <Name>Test Score Event 2026</Name>
+  </Event>
+  <RaceCourseData>
+    <Control type="Start"><Id>S2</Id><Position lng="-78.78000" lat="35.78000" /></Control>
+    <Control type="Control"><Id>56</Id><Position lng="-78.78200" lat="35.78200" /></Control>
+    <Control type="Control"><Id>47</Id><Position lng="-78.78500" lat="35.78350" /></Control>
+    <Control type="Control"><Id>46</Id><Position lng="-78.78600" lat="35.78050" /></Control>
+    <Control type="Control"><Id>66</Id><Position lng="-78.77800" lat="35.78400" /></Control>
+    <Control type="Control"><Id>36</Id><Position lng="-78.77900" lat="35.78650" /></Control>
+    <Control type="Control"><Id>39</Id><Position lng="-78.77600" lat="35.78500" /></Control>
+    <Control type="Control"><Id>903</Id><Position lng="-78.78800" lat="35.78250" /></Control>
+    <Control type="Finish"><Id>F2</Id><Position lng="-78.78020" lat="35.77980" /></Control>
+    <Course>
+      <Name>Score-2Hr</Name>
+      <CourseControl type="Start" randomOrder="true">
+        <Control>S2</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>56</Control>
+        <Score>2</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>47</Control>
+        <Score>6</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>46</Control>
+        <Score>18</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>66</Control>
+        <Score>2</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>36</Control>
+        <Score>4</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>39</Control>
+        <Score>2</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>903</Control>
+        <Score>3</Score>
+      </CourseControl>
+      <CourseControl type="Finish" randomOrder="true">
+        <Control>F2</Control>
+      </CourseControl>
+    </Course>
+  </RaceCourseData>
+</CourseData>

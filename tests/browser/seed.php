@@ -34,4 +34,12 @@ results_page( 'tablet-score', results_block( browser_fixture( 'tablet-score.xml'
 $unknown = str_replace( 'SI-Droid Event 1.17.1', 'Other exporter', $native );
 results_page( 'other-score', results_block( browser_fixture( 'other-score.xml', $unknown ), array( 'courseOrder' => 'any' ) ) );
 
+$upstream_results = browser_fixture( 'upstream-score-results.xml', file_get_contents( __DIR__ . '/../fixture-score-results.xml' ) );
+$upstream_course = browser_fixture( 'upstream-score-course.xml', file_get_contents( __DIR__ . '/../fixture-score-coursedata.xml' ) );
+results_page( 'upstream-classic', results_block( $upstream_results, array(
+	'layout' => 'classic', 'courseAttachmentId' => $upstream_course,
+) ) );
+results_page( 'upstream-reversed', '[iofxmlresults id="' . $upstream_course . '" course_id="' . $upstream_results .
+	'" layout="modern" show_additional="false"]' );
+
 require __DIR__ . '/seed-publication.php';
