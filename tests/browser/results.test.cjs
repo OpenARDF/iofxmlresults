@@ -143,6 +143,23 @@ test('phone radio routes, class-local places and viewport containment', async t 
   await screenshot(page, 'radio-phone', runner(view, 'Long Runner 1'));
 });
 
+test('Sprint block and legacy shortcode show both wrong-loop punches and one scored fox', async t => {
+  for (const slug of ['sprint-route', 'sprint-route-shortcode']) {
+    const page = await visit(t, slug, { viewport: { width: 390, height: 844 } });
+    const view = page.locator('.iofxmlresults-modern');
+    const standing = runner(view, 'Crossed loops').locator('xpath=ancestor::tr');
+    assert.equal(await standing.locator('[data-label="Route order"]').textContent(), 'Fox-2F, Sp, Fox-1, Fox-2F, B');
+    assert.equal(await standing.locator('[data-label="Foxes scored"]').textContent(), '1');
+    const splits = await detail(view, 'Crossed loops');
+    const route = splits.getByRole('img', { name: 'Course route map for Crossed loops' });
+    assert.ok(await route.isVisible());
+    assert.equal(await route.locator('polyline.slow').count(), 1);
+    assert.equal(await route.locator('polyline.fast').count(), 1);
+    assert.equal(await route.locator('polyline.finish').count(), 1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  }
+});
+
 test('Score-O scores, absent scores, ties and different leg positions', async t => {
   const page = await visit(t, 'score');
   for (const [name, time, place] of [['Runner Ash', '1:00', '1'], ['Runner Birch', '1:00', '1'], ['Runner Drift', '1:15', '3']]) {
