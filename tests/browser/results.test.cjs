@@ -498,8 +498,10 @@ test('paired Score-O XML works through a block and a reversed shortcode', async 
   const runnerRow = classic.locator('.iofxmlresults-score-row').filter({ hasText: 'Runner Tango' });
   assert.equal(await runnerRow.locator('.points').textContent(), '22');
   const toggle = runnerRow.getByRole('button', { name: 'Tap here' });
+  // The accessible name changes once the disclosure opens.
+  const paneId = await toggle.getAttribute('aria-controls');
   await toggle.press('Enter');
-  const pane = classic.locator('[id="' + await toggle.getAttribute('aria-controls') + '"]');
+  const pane = classic.locator('[id="' + paneId + '"]');
   assert.ok(await pane.getByRole('img', { name: 'Course route map for Runner Tango' }).isVisible());
   assert.match(await pane.innerText(), /Additional punches: \*39/);
 
