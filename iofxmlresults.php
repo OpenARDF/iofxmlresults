@@ -3,18 +3,30 @@
  * Plugin Name: IOF XML Results
  * Plugin URI: https://github.com/mibanescu/iofxmlresults
  * Description: Parses IOF XML 3.0 ResultList files from the WordPress Media Library and renders orienteering results and split-times tables.
- * Version: 1.1.0d
+ * Version: 1.2.4
  * Author: Mihai Ibanescu <mihai.ibanescu@gmail.com>
+ * License: GPL v2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: iofxmlresults
  *
  * @package IOFXMLResults
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'IOFXMLRESULTS_VERSION', '1.1.0d' );
+define( 'IOFXMLRESULTS_VERSION', '1.2.4' );
 define( 'IOFXMLRESULTS_PLUGIN_FILE', __FILE__ );
 define( 'IOFXMLRESULTS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'IOFXMLRESULTS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -143,9 +155,13 @@ function iofxmlresults_register_block() {
 			'render_callback' => 'iofxmlresults_render_block',
 			'attributes'      => array(
 				'layout'      => array( 'type' => 'string', 'default' => 'classic' ),
-				'courseOrder' => array( 'type' => 'string', 'default' => 'fixed' ),
+				'courseOrder' => array( 'type' => 'string', 'default' => 'auto' ),
 				'classOrders' => array( 'type' => 'string', 'default' => '' ),
 				'courseDataId' => array( 'type' => 'integer', 'default' => 0 ),
+				'courseAttachmentId' => array( 'type' => 'integer', 'default' => 0 ),
+				'courseFileUrl' => array( 'type' => 'string', 'default' => '' ),
+				'courseFileName' => array( 'type' => 'string', 'default' => '' ),
+				'showAdditional' => array( 'type' => 'boolean', 'default' => true ),
 				'courseType' => array( 'type' => 'string', 'default' => 'auto' ),
 				'classTypes' => array( 'type' => 'string', 'default' => '' ),
 				'idealOrders' => array( 'type' => 'string', 'default' => '' ),
@@ -196,9 +212,12 @@ function iofxmlresults_render_block( $attributes ) {
 	return iofxmlresults_process_and_render(
 		array(
 			'layout'       => $attributes['layout'] ?? 'classic',
-			'course_order' => $attributes['courseOrder'] ?? 'fixed',
+			'course_order' => $attributes['courseOrder'] ?? 'auto',
 			'class_orders' => $attributes['classOrders'] ?? '',
 			'course_data_id' => $attributes['courseDataId'] ?? 0,
+			'course_id'    => $attributes['courseAttachmentId'] ?? 0,
+			'course_file'  => $attributes['courseFileUrl'] ?? '',
+			'show_additional' => $attributes['showAdditional'] ?? true,
 			'course_type' => $attributes['courseType'] ?? 'auto',
 			'class_types' => $attributes['classTypes'] ?? '',
 			'ideal_orders' => $attributes['idealOrders'] ?? '',
@@ -226,6 +245,9 @@ function iofxmlresults_shortcode( $atts ) {
 	$atts = shortcode_atts(
 		array(
 			'course_data_id' => 0,
+			'course_id'    => 0,
+			'course_file'  => '',
+			'show_additional' => 'true',
 			'course_type' => 'auto',
 			'class_types' => '',
 			'ideal_orders' => '',
@@ -240,7 +262,7 @@ function iofxmlresults_shortcode( $atts ) {
 			'show_results' => 'true',
 			'show_splits'  => 'true',
 			'layout'       => 'classic',
-			'course_order' => 'fixed',
+			'course_order' => 'auto',
 			'class_orders' => '',
 		),
 		$atts,
@@ -256,6 +278,9 @@ function iofxmlresults_shortcode( $atts ) {
 			'course_order' => $atts['course_order'],
 			'class_orders' => $atts['class_orders'],
 			'course_data_id' => $atts['course_data_id'],
+			'course_id'    => (int) $atts['course_id'],
+			'course_file'  => $atts['course_file'],
+			'show_additional' => filter_var( $atts['show_additional'], FILTER_VALIDATE_BOOLEAN ),
 			'course_type' => $atts['course_type'],
 			'class_types' => $atts['class_types'],
 			'ideal_orders' => $atts['ideal_orders'],
@@ -352,8 +377,8 @@ function iofxmlresults_resolve_file( $attachment_id, $file_input ) {
  * before cache lookup so repeated names and mixed-order events are unambiguous.
  */
 function iofxmlresults_course_orders( $default, $overrides ) {
-	$default = 'any' === $default ? 'any' : 'fixed';
-	$orders  = 'any' === $default ? array( '*' => 'any' ) : array();
+	$default = in_array( $default, array( 'fixed', 'any' ), true ) ? $default : 'auto';
+	$orders  = 'auto' === $default ? array() : array( '*' => $default );
 	foreach ( explode( ',', (string) $overrides ) as $entry ) {
 		if ( preg_match( '/^\s*([1-9][0-9]*)\s*=\s*(any|fixed)\s*$/', $entry, $match ) ) {
 			$index = (int) $match[1] - 1;
@@ -375,34 +400,62 @@ function iofxmlresults_course_orders( $default, $overrides ) {
  * @return string
  */
 function iofxmlresults_process_and_render( array $args ) {
-	$resolved = iofxmlresults_resolve_file(
-		isset( $args['id'] ) ? $args['id'] : 0,
-		isset( $args['file'] ) ? $args['file'] : ''
+	$inputs = array(
+		array( $args['id'] ?? 0, $args['file'] ?? '' ),
+		array( $args['course_id'] ?? 0, $args['course_file'] ?? '' ),
 	);
-
-	if ( is_wp_error( $resolved ) ) {
-		return '<p class="iofxmlresults-error">' . esc_html( $resolved->get_error_message() ) . '</p>';
+	$inputs = array_filter( $inputs, static function ( $input ) {
+		return (int) $input[0] > 0 || '' !== trim( (string) $input[1] );
+	} );
+	if ( ! $inputs ) {
+		return '<p class="iofxmlresults-error">' . esc_html__( 'No XML file specified.', 'iofxmlresults' ) . '</p>';
 	}
 
-	$file_location = $resolved['location'];
-	$file_path     = $resolved['path'];
+	$sources = array();
+	foreach ( $inputs as list( $id, $file ) ) {
+		$source = iofxmlresults_resolve_file( $id, $file );
+		if ( is_wp_error( $source ) ) {
+			return '<p class="iofxmlresults-error">' . esc_html( $source->get_error_message() ) . '</p>';
+		}
+		if ( count( $inputs ) > 1 && ! empty( $source['attachment_id'] ) &&
+			! iofxmlresults_media_file( $source['attachment_id'], array( 'application/xml', 'text/xml' ), true ) ) {
+			return '<p class="iofxmlresults-error">' . esc_html__( 'A selected XML attachment is unavailable.', 'iofxmlresults' ) . '</p>';
+		}
+		$bytes = IOFXMLResults_Parser::read_file( $source['path'] );
+		if ( is_wp_error( $bytes ) ) {
+			return '<p class="iofxmlresults-error">' . esc_html( $bytes->get_error_message() ) . '</p>';
+		}
+		$source['bytes'] = $bytes;
+		$source['hash'] = hash( 'sha256', $bytes );
+		$sources[ $source['location'] ] = $source;
+	}
 
 	$modern = 'modern' === ( $args['layout'] ?? 'classic' );
-	$orders = $modern ? iofxmlresults_course_orders( $args['course_order'] ?? 'fixed', $args['class_orders'] ?? '' ) : array();
-	$bytes = IOFXMLResults_Parser::read_file( $file_path );
-	if ( is_wp_error( $bytes ) ) {
-		return '<p class="iofxmlresults-error">' . esc_html( $bytes->get_error_message() ) . '</p>';
-	}
-	$xml_hash    = hash( 'sha256', $bytes );
-	$parsed_data = IOFXMLResults_DB::get_cached_data( $file_location, $orders );
+	$orders = $modern ? iofxmlresults_course_orders( $args['course_order'] ?? 'auto', $args['class_orders'] ?? '' ) : array();
+	ksort( $sources, SORT_STRING );
+	$locations = array_keys( $sources );
+	$cache_location = count( $locations ) > 1 ? wp_json_encode( $locations ) : $locations[0];
+	$source_hashes = array_column( $sources, 'hash' );
+	$parsed_data = IOFXMLResults_DB::get_cached_data( $cache_location, $orders );
 
-	if ( $xml_hash !== ( $parsed_data['xml_hash'] ?? null ) ) {
-		$parsed_data = IOFXMLResults_Parser::parse_xml_string( $bytes, $orders );
+	if ( $source_hashes !== ( $parsed_data['source_hashes'] ?? null ) ) {
+		$parsed_data = IOFXMLResults_Parser::parse_xml_strings( array_column( $sources, 'bytes' ), $orders );
 		if ( is_wp_error( $parsed_data ) ) {
-			return '<p class="iofxmlresults-error">' . esc_html( $parsed_data->get_error_message() ) . '</p>';
+			$class = 'iofxmlresults_missing_result_list' === $parsed_data->get_error_code() ? 'iofxmlresults-notice' : 'iofxmlresults-error';
+			return '<p class="' . esc_attr( $class ) . '">' . esc_html( $parsed_data->get_error_message() ) . '</p>';
 		}
-		$parsed_data['xml_hash'] = $xml_hash;
-		IOFXMLResults_DB::save_cached_data( $file_location, $parsed_data, $orders );
+		$parsed_data['source_hashes'] = $source_hashes;
+		IOFXMLResults_DB::save_cached_data( $cache_location, $parsed_data, $orders );
+	}
+
+	$result_source = null;
+	$course_bytes  = null;
+	foreach ( $sources as $source ) {
+		if ( $source['hash'] === $parsed_data['xml_hash'] ) {
+			$result_source = $source;
+		} else {
+			$course_bytes = $source['bytes'];
+		}
 	}
 
 	$publication = null;
@@ -421,7 +474,7 @@ function iofxmlresults_process_and_render( array $args ) {
 	$assets_allowed = empty( $args['publication_id'] ) || $publication;
 	$assets = $modern && $assets_allowed ? iofxmlresults_public_assets( $args ) : array();
 	$diagrams = array();
-	if ( ! empty( $args['course_data_id'] ) && ( ! empty( $args['show_results'] ) || ! empty( $args['show_splits'] ) ) ) {
+	if ( ( ! empty( $args['course_data_id'] ) || null !== $course_bytes ) && ( ! empty( $args['show_results'] ) || ! empty( $args['show_splits'] ) ) ) {
 		$args['format'] = $publication->event->format ?? '';
 		foreach ( $publication->categories ?? array() as $category ) {
 			// Classic publications may explicitly publish the fox sequence in the category heading.
@@ -432,9 +485,9 @@ function iofxmlresults_process_and_render( array $args ) {
 				}
 			}
 		}
-		$diagrams = iofxmlresults_course_diagrams( $args, $parsed_data, $assets_allowed || ! $modern );
+		$diagrams = iofxmlresults_course_diagrams( $args, $parsed_data, $assets_allowed || ! $modern, $course_bytes );
 		if ( is_wp_error( $diagrams ) ) {
-			if ( current_user_can( 'edit_post', get_the_ID() ) ) {
+			if ( ! empty( $args['course_data_id'] ) && current_user_can( 'edit_post', get_the_ID() ) ) {
 				$warning .= '<p class="iofxmlresults-publication-warning" role="status">' . esc_html( $diagrams->get_error_message() ) . '</p>';
 			}
 			$diagrams = array();
@@ -447,9 +500,10 @@ function iofxmlresults_process_and_render( array $args ) {
 			'publication'  => $publication,
 			'assets'       => $assets,
 			'diagrams'     => $diagrams,
-			'xml_url'      => $modern ? iofxmlresults_media_url( $resolved['attachment_id'] ?? 0, array() ) : '',
+			'xml_url'      => $modern ? iofxmlresults_media_url( $result_source['attachment_id'] ?? 0, array() ) : '',
 			'show_results' => ! empty( $args['show_results'] ),
 			'show_splits'  => ! empty( $args['show_splits'] ),
+			'show_additional' => $args['show_additional'] ?? true,
 		)
 	);
 }
@@ -524,9 +578,11 @@ function iofxmlresults_public_assets( array $args ) {
 }
 
 /** Revalidate file access even on a cache hit; terrain integrations may change independently of the XML. */
-function iofxmlresults_course_diagrams( $args, $results, $allow_images ) {
-	$file = iofxmlresults_media_file( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
-	$bytes = $file ? IOFXMLResults_Parser::read_file( $file ) : null;
+function iofxmlresults_course_diagrams( $args, $results, $allow_images, $bytes = null ) {
+	if ( ! empty( $args['course_data_id'] ) ) {
+		$file = iofxmlresults_media_file( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
+		$bytes = $file ? IOFXMLResults_Parser::read_file( $file ) : null;
+	}
 	if ( ! is_string( $bytes ) ) {
 		return new WP_Error( 'iof_course_missing', __( 'The selected CourseData attachment is unavailable.', 'iofxmlresults' ) );
 	}

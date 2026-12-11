@@ -110,11 +110,12 @@ async function reader(browser, engine, pages) {
 async function editor(browser, id) {
   const page = await browser.newPage();
   try {
-    await page.goto(base + '/wp-login.php');
+    const editUrl = base + '/wp-admin/post.php?post=' + id + '&action=edit';
+    await page.goto(editUrl);
     await page.locator('#user_login').fill('admin');
     await page.locator('#user_pass').fill(password);
-    await page.locator('#wp-submit').click();
-    await page.goto(base + '/wp-admin/post.php?post=' + id + '&action=edit');
+    // Follow WordPress's authenticated redirect instead of interrupting the login navigation.
+    await Promise.all([page.waitForURL(editUrl), page.locator('#wp-submit').click()]);
     // The 5.8 editor mounts blocks directly; current core puts them in a canvas iframe.
     const canvas = wp === '5.8' ? page : page.frameLocator('iframe[name="editor-canvas"]');
     const view = canvas.locator('.iofxmlresults-modern');
@@ -240,7 +241,10 @@ async function main() {
     const upgraded = await status();
     assert.deepEqual(upgraded.posts, oldState.posts);
     assert.equal(upgraded.xml, oldState.xml);
-    assert.deepEqual(upgraded.cache, [[version, 8, upgraded.xml]]);
+    // The installed parser defines the cache format, which can change independently of the plugin version.
+    const cacheFormat = await php('echo json_encode(IOFXMLResults_Parser::DATA_FORMAT);');
+    assert.ok(Number.isInteger(cacheFormat) && cacheFormat > 0);
+    assert.deepEqual(upgraded.cache, [[version, cacheFormat, upgraded.xml]]);
     assert.equal(upgraded.option, upgraded.header);
     assert.deepEqual(await classicImages(browsers.chromium, pages.block, 'upgraded'), images);
     for (const [name, browser] of Object.entries(browsers)) {

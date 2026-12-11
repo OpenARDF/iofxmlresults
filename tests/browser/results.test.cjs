@@ -492,3 +492,23 @@ test('the editor can remove and reselect the CourseData attachment and change di
   await view.locator('figure svg line').first().waitFor({ state: 'detached' });
   await view.locator('figure svg polygon').waitFor();
 });
+
+test('paired Score-O XML works through a block and a reversed shortcode', async t => {
+  const classic = await visit(t, 'upstream-classic');
+  const runnerRow = classic.locator('.iofxmlresults-score-row').filter({ hasText: 'Runner Tango' });
+  assert.equal(await runnerRow.locator('.points').textContent(), '22');
+  const toggle = runnerRow.getByRole('button', { name: 'Tap here' });
+  // The accessible name changes once the disclosure opens.
+  const paneId = await toggle.getAttribute('aria-controls');
+  await toggle.press('Enter');
+  const pane = classic.locator('[id="' + paneId + '"]');
+  assert.ok(await pane.getByRole('img', { name: 'Course route map for Runner Tango' }).isVisible());
+  assert.match(await pane.innerText(), /Additional punches: \*39/);
+
+  const reversed = await visit(t, 'upstream-reversed');
+  const view = region(reversed, 'Test Score-O (Dec 2026)');
+  assert.match(await view.getByRole('link', { name: 'Download XML file' }).getAttribute('href'), /upstream-score-results\.xml/);
+  const detailPane = await detail(view, 'Runner Tango');
+  assert.ok(await detailPane.getByRole('img', { name: 'Course route map for Runner Tango' }).isVisible());
+  assert.doesNotMatch(await detailPane.innerText(), /Additional/);
+});

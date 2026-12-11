@@ -42,9 +42,13 @@
 		category: 'widgets',
 		attributes: {
 			layout: { type: 'string', default: 'classic' },
-			courseOrder: { type: 'string', default: 'fixed' },
+			courseOrder: { type: 'string', default: 'auto' },
 			classOrders: { type: 'string', default: '' },
 			courseDataId: { type: 'number', default: 0 },
+			courseAttachmentId: { type: 'number', default: 0 },
+			courseFileUrl: { type: 'string', default: '' },
+			courseFileName: { type: 'string', default: '' },
+			showAdditional: { type: 'boolean', default: true },
 			courseType: { type: 'string', default: 'auto' },
 			classTypes: { type: 'string', default: '' },
 			idealOrders: { type: 'string', default: '' },
@@ -80,8 +84,14 @@
 			var blockProps = useBlockProps();
 
 			var emptyFiles = { courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
+			var courseId = attributes.courseAttachmentId || attributes.courseDataId;
+			function onSelectCourse( id ) {
+				props.setAttributes( { courseDataId: 0, courseAttachmentId: id, courseFileUrl: '', courseFileName: '' } );
+			}
+
 			function onSelectMedia( media ) {
-				props.setAttributes( Object.assign( {}, media.id === attributes.attachmentId ? {} : emptyFiles, {
+				var replaceFirst = ( attributes.attachmentId || attributes.fileUrl ) && media.id !== attributes.attachmentId;
+				props.setAttributes( Object.assign( {}, replaceFirst ? emptyFiles : {}, {
 					attachmentId: media.id || 0,
 					fileUrl: media.url || '',
 					fileName: media.filename || media.title || ''
@@ -90,6 +100,9 @@
 
 			function onClearMedia() {
 				props.setAttributes( Object.assign( {}, emptyFiles, {
+					courseAttachmentId: 0,
+					courseFileUrl: '',
+					courseFileName: '',
 					attachmentId: 0,
 					fileUrl: '',
 					fileName: ''
@@ -110,7 +123,7 @@
 				{},
 				el(
 					PanelBody,
-					{ title: __( 'XML Source & Display', 'iofxmlresults' ), initialOpen: true },
+					{ title: __( 'XML Sources & Display', 'iofxmlresults' ), initialOpen: true },
 					el(
 						MediaUploadCheck,
 						{},
@@ -129,8 +142,8 @@
 											onClick: obj.open
 										},
 										attributes.attachmentId
-											? __( 'Change XML File', 'iofxmlresults' )
-											: __( 'Select XML File from Media Library', 'iofxmlresults' )
+											? __( 'Change XML File 1', 'iofxmlresults' )
+											: __( 'Select XML File 1 (ResultList or CourseData)', 'iofxmlresults' )
 									),
 									attributes.fileName
 										? el( 'p', { style: { marginTop: '6px', fontSize: '12px' } }, attributes.fileName )
@@ -161,6 +174,7 @@
 					attributes.layout === 'modern' && el( components.SelectControl, {
 						label: __( 'Course order', 'iofxmlresults' ), value: attributes.courseOrder,
 						options: [
+							{ label: __( 'Detect order from XML', 'iofxmlresults' ), value: 'auto' },
 							{ label: __( 'Fixed order', 'iofxmlresults' ), value: 'fixed' },
 							{ label: __( 'Competitor-selected order', 'iofxmlresults' ), value: 'any' }
 						],
@@ -184,11 +198,22 @@
 						onChange: function ( val ) {
 							props.setAttributes( { showSplits: val } );
 						}
+					} ),
+					el( ToggleControl, {
+						label: __( 'Show Additional Punches', 'iofxmlresults' ),
+						checked: attributes.showAdditional,
+						onChange: function ( showAdditional ) { props.setAttributes( { showAdditional: showAdditional } ); }
 					} )
 				),
 				el( PanelBody, { title: __( 'Course diagrams', 'iofxmlresults' ), initialOpen: false },
-					picker( 'courseDataId', [ 'application/xml', 'text/xml' ], __( 'Select CourseData XML', 'iofxmlresults' ), __( 'Remove CourseData XML', 'iofxmlresults' ) ),
-					!! attributes.courseDataId && el( components.SelectControl, {
+					el( AttachmentPicker, {
+						value: courseId, types: [ 'application/xml', 'text/xml' ],
+						selectLabel: __( 'Select CourseData XML', 'iofxmlresults' ),
+						removeLabel: __( 'Remove CourseData XML', 'iofxmlresults' ),
+						onChange: onSelectCourse
+					} ),
+					el( 'p', {}, __( 'Select the optional second XML file here. The ResultList and CourseData files can be selected in either order.', 'iofxmlresults' ) ),
+					!! ( courseId || attributes.courseFileUrl ) && el( components.SelectControl, {
 						label: __( 'Diagram course type', 'iofxmlresults' ), value: attributes.courseType,
 						options: [
 							{ value: 'auto', label: __( 'Detect from course data', 'iofxmlresults' ) },
@@ -198,17 +223,17 @@
 						],
 						onChange: function ( value ) { props.setAttributes( { courseType: value } ); }
 					} ),
-					!! attributes.courseDataId && el( components.TextControl, {
+					!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
 						label: __( 'Class diagram type overrides', 'iofxmlresults' ), value: attributes.classTypes,
 						help: __( 'Number classes in results XML order, for example 1=radio, 3=score.', 'iofxmlresults' ),
 						onChange: function ( value ) { props.setAttributes( { classTypes: value } ); }
 					} ),
-					!! attributes.courseDataId && el( components.TextControl, {
+					!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
 						label: __( 'Organizer’s ideal radio orders', 'iofxmlresults' ), value: attributes.idealOrders,
 						help: __( 'Enter every intermediate control ID in visit order, including the beacon. For example 1=42 41 B, 2=41 B.', 'iofxmlresults' ),
 						onChange: function ( value ) { props.setAttributes( { idealOrders: value } ); }
 					} ),
-					!! attributes.courseDataId && el( components.TextControl, {
+					!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
 						label: __( 'Supplied diagram image IDs by class', 'iofxmlresults' ), value: attributes.classDiagrams,
 						help: __( 'For example 2=456 uses Media Library image 456 for the second class.', 'iofxmlresults' ),
 						onChange: function ( value ) { props.setAttributes( { classDiagrams: value } ); }
@@ -225,13 +250,13 @@
 			);
 
 			var content;
-			if ( ! attributes.attachmentId && ! attributes.fileUrl ) {
+			if ( ! attributes.attachmentId && ! attributes.fileUrl && ! attributes.courseAttachmentId && ! attributes.courseFileUrl ) {
 				content = el(
 					Placeholder,
 					{
 						icon: 'list-view',
 						label: __( 'IOF XML Results', 'iofxmlresults' ),
-						instructions: __( 'Select an IOF XML 3.0 ResultList file from the Media Library.', 'iofxmlresults' )
+						instructions: __( 'Select an IOF XML 3.0 ResultList file, with an optional CourseData file.', 'iofxmlresults' )
 					},
 					el(
 						MediaUploadCheck,

@@ -125,6 +125,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 
 	private static function category( array $class, array $args, $si_droid ) {
 		$fixed = 'fixed' === $class['course_order'];
+		$show_additional = $args['show_additional'];
 		// The publication defines a points column. XML supplies one only for classes with scores.
 		$published = 'published' === $class['course_order'];
 		$has_scores = $published || (bool) array_filter( array_column( $class['runners'], 'scores' ) );
@@ -192,14 +193,27 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 							<?php elseif ( $fixed ) : ?>
 								<?php self::cell( __( 'Behind', 'iofxmlresults' ), $runner['behind_sec'] > 0 ? '+' . self::time( $runner['behind_sec'] ) : null ); ?>
 							<?php else : ?>
-								<?php $codes = array_map( static function ( $index ) use ( $runner ) { return $runner['splits'][ $index ]['code']; }, $runner['punch_order'] ); ?>
+								<?php
+								$codes = array();
+								foreach ( $runner['punch_order'] as $index ) {
+									$split = $runner['splits'][ $index ];
+									if ( $show_additional || 'Additional' !== $split['status'] ) {
+										$codes[] = $split['code'];
+									}
+								}
+								?>
 								<?php self::cell( __( 'Punch order', 'iofxmlresults' ), $codes ? implode( ' → ', $codes ) : null ); ?>
 							<?php endif; ?>
 						<?php endif; ?>
 					</tr>
 					<?php if ( $args['show_splits'] ) : ?>
 						<tr class="iof-detail"><td colspan="<?php echo count( $columns ); ?>">
-							<?php self::runner_splits( $runner, $fixed ); ?>
+							<?php self::runner_splits( $runner, $fixed, $class['controls'] ?? array(), $show_additional ); ?>
+							<?php if ( ! empty( $runner['route_points'] ) ) : ?>
+								<div class="iofxmlresults-score-route-svg">
+									<?php echo self::render_score_route_svg( $runner['route_points'], $runner['name'], $class['course_map']['true_north'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+								</div>
+							<?php endif; ?>
 						</td></tr>
 					<?php endif; ?>
 				<?php endforeach; ?>
@@ -207,7 +221,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			</table>
 			<?php if ( $fixed && $args['show_splits'] && $class['controls'] ) : ?>
 				<div class="iof-comparison iofxmlresults-container"><h5><?php esc_html_e( 'Course comparison', 'iofxmlresults' ); ?></h5>
-				<?php self::render_splits_section( '', '', array( $class ), false ); ?></div>
+				<?php self::render_splits_section( '', '', array( $class ), false, false, $show_additional ); ?></div>
 			<?php endif; ?>
 		</section>
 		<?php
@@ -250,7 +264,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		return '' === $fraction ? $base : $base . '.' . $fraction;
 	}
 
-	private static function runner_splits( array $runner, $fixed ) {
+	private static function runner_splits( array $runner, $fixed, array $controls, $show_additional ) {
 		$start  = __( 'Start', 'iofxmlresults' );
 		$finish = __( 'Finish', 'iofxmlresults' );
 		$rows   = array();
@@ -261,7 +275,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		} elseif ( $fixed ) {
 			$from = $start;
 			foreach ( $runner['legs'] as $i => $leg ) {
-				$split = $runner['splits'][ $leg['split_index'] ];
+				$split = null === $leg['split_index']
+					? array( 'code' => $controls[ $i ]['code'], 'status' => 'Missing', 'time_sec' => null )
+					: $runner['splits'][ $leg['split_index'] ];
 				$to = ( $i + 1 ) . ' (' . $split['code'] . ')';
 				$rows[] = array( $from, $to, $split['status'], $leg['leg'], $split['time_sec'], $leg['leg_rank'] ?? null );
 				$from = $to;
@@ -269,22 +285,24 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			if ( null !== $runner['finish_cum'] ) {
 				$rows[] = array( $from, $finish, '–', $runner['finish_leg'], $runner['finish_cum'], $runner['finish_leg_rank'] ?? null );
 			}
-			foreach ( $runner['splits'] as $split ) {
-				if ( 'Additional' === $split['status'] ) {
-					$rows[] = array( null, $split['code'], $split['status'], null, $split['time_sec'], null );
-				}
-			}
 		} else {
 			foreach ( $runner['directed_legs'] as $leg ) {
 				$from = null === $leg['from_split'] ? $start : $runner['splits'][ $leg['from_split'] ]['code'];
 				$to   = null === $leg['to_split'] ? null : $runner['splits'][ $leg['to_split'] ];
-				$rows[] = array( $from, $to['code'] ?? $finish, $to['status'] ?? '–', $leg['seconds'], null === $to ? $runner['finish_cum'] : $to['time_sec'], $leg['rank'] );
+				if ( $show_additional || 'Additional' !== ( $to['status'] ?? '' ) ) {
+					$rows[] = array( $from, $to['code'] ?? $finish, $to['status'] ?? '–', $leg['seconds'], null === $to ? $runner['finish_cum'] : $to['time_sec'], $leg['rank'] );
+				}
 			}
 			// Missing XML records occupy no observed leg. Keep them visible without inventing a predecessor.
 			foreach ( $runner['splits'] as $split ) {
 				if ( 'Missing' === $split['status'] ) {
 					$rows[] = array( null, $split['code'], 'Missing', null, null, null );
 				}
+			}
+		}
+		if ( $show_additional && ( $fixed || isset( $runner['score_legs'] ) ) ) {
+			foreach ( $runner['additional_splits'] as $split ) {
+				$rows[] = array( null, $split['code'], 'Additional', null, $split['time'], null );
 			}
 		}
 		if ( ! $rows ) {

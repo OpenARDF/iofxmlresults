@@ -40,6 +40,8 @@ New to the plugin? The [website developer’s guide](docs/website-developer-guid
 
 Open **Course diagrams** in the block inspector and select the matching IOF 3.0 **CourseData XML** attachment. Either results layout displays one diagram above the first results for each matched course. Removing the attachment removes the generated diagrams. The event name must match, as must IDs and scheduled starts when both files supply them. The plug-in uses race numbers, course references and class assignments to identify courses. A generated diagram needs a single identifiable course and coordinates for its start, finish and every assigned visit. An incomplete course can be skipped independently.
 
+For new selections, the block uses the ResultList and CourseData XML in either order. CourseData can supply prescribed control order and leg distances. For Score-O, the results show standings and per-runner splits, with an SVG route when the selected course supplies control coordinates. In the editor, **Show Additional Punches** controls whether the XML results include extra punches in the split display. Previously saved CourseData selections keep their diagram behavior.
+
 - **Regular orienteering** shows the prescribed visits, published course length and climb in meters. A calculated length is labeled **Straight-line length**. Any-order sections have unconnected controls.
 - **Radio orienteering** keeps fixed checkpoints in sequence, including the spectator control and Finish Beacon when the course defines them there. Within each consecutive IOF free-order section it calculates the shortest route between the fixed endpoints. Sections of up to 12 free visits use an exact search. Larger sections show a labeled route estimate. A matching Radio-Oracle publication can supply its Classic ideal fox order. An editor can also enter the organizer’s order directly. Supply all intermediate IOF control IDs in visit order, including any repeated visits and the beacon.
 - **Score-O** shows the start, finish and available controls with their exported point values. The diagram has no connecting lines or course-wide route total.
@@ -69,9 +71,11 @@ Use `[iofxmlresults id="123"]` or `[iofxmlresults file="https://example.com/wp-c
 | `file` | `""` | Media Library URL or path relative to `wp-content/uploads`. |
 | `show_results` | `true` | Set to `false` to hide the summary Results tables. |
 | `show_splits` | `true` | Set to `false` to hide the Split times tables. |
+| `show_additional` | `true` | Set to `false` to hide additional punches in XML splits. |
 | `layout` | `classic` | Use `modern` for searchable results. |
-| `course_order` | `fixed` | In the searchable layout, use `any` for competitor-selected order. |
+| `course_order` | `auto` | In the searchable layout, detect course order or choose `fixed` or `any` explicitly. |
 | `class_orders` | empty | Per-class exceptions such as `2=fixed, 3=any`. |
+| `course_id`, `course_file` | `0`, empty | Optional second IOF XML input. The CourseData and ResultList may be passed in either order. |
 | `course_data_id` | `0` | IOF 3.0 CourseData XML attachment ID for either layout. |
 | `course_type` | `auto` | Diagram discipline. Accepts `regular`, `radio`, or `score`. |
 | `class_types` | empty | Diagram type overrides, such as `1=score, 2=radio`. |
