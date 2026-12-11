@@ -2,3 +2,5 @@
 *.xml
 !tests/fixture-results.xml
 !tests/fixture-coursedata.xml
+!tests/fixture-score-results.xml
+!tests/fixture-score-coursedata.xml

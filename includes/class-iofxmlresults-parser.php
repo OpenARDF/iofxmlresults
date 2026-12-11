@@ -163,7 +163,9 @@ class IOFXMLResults_Parser {
 		}
 
 		foreach ( $ns->RaceCourseData as $race_course_data ) {
-			$rcd_ns = $race_course_data->children( self::IOF_XMLNS );
+			$rcd_ns         = $race_course_data->children( self::IOF_XMLNS );
+			$control_coords = self::parse_race_control_coords( $rcd_ns );
+
 			foreach ( $rcd_ns->Course as $course ) {
 				$c_ns        = $course->children( self::IOF_XMLNS );
 				$course_name = isset( $c_ns->Name ) ? trim( (string) $c_ns->Name ) : '';
@@ -172,28 +174,51 @@ class IOFXMLResults_Parser {
 				}
 
 				$length_meters = isset( $c_ns->Length ) ? (int) $c_ns->Length : 0;
+				$course_attrs  = $course->attributes();
+				$random_order  = isset( $course_attrs['randomOrder'] ) && in_array( strtolower( (string) $course_attrs['randomOrder'] ), array( 'true', '1' ), true );
 				$controls      = array();
 				$finish_leg    = null;
+				$start_code    = null;
+				$finish_code   = null;
 				$ctrl_num      = 0;
 
 				foreach ( $c_ns->CourseControl as $course_control ) {
 					$cc_attrs = $course_control->attributes();
 					$type     = isset( $cc_attrs['type'] ) ? (string) $cc_attrs['type'] : 'Control';
-					$cc_ns    = $course_control->children( self::IOF_XMLNS );
-					$code   = isset( $cc_ns->Control ) ? trim( (string) $cc_ns->Control ) : '';
-					$leg_m  = isset( $cc_ns->LegLength ) ? (int) $cc_ns->LegLength : null;
+					if ( isset( $cc_attrs['randomOrder'] ) && in_array( strtolower( (string) $cc_attrs['randomOrder'] ), array( 'true', '1' ), true ) ) {
+						$random_order = true;
+					}
+					$cc_ns = $course_control->children( self::IOF_XMLNS );
+					$code  = isset( $cc_ns->Control ) ? trim( (string) $cc_ns->Control ) : '';
+					$leg_m = isset( $cc_ns->LegLength ) ? (int) $cc_ns->LegLength : null;
+					$score = isset( $cc_ns->Score ) && '' !== trim( (string) $cc_ns->Score ) ? self::parse_number( (string) $cc_ns->Score ) : null;
 
-					if ( 'Control' === $type && '' !== $code ) {
+					if ( 'Start' === $type && '' !== $code ) {
+						$start_code = $code;
+					} elseif ( 'Control' === $type && '' !== $code ) {
 						++$ctrl_num;
-						$controls[] = array(
+						$ctrl_entry = array(
 							'num'        => $ctrl_num,
 							'code'       => $code,
 							'leg_length' => $leg_m,
 						);
+						if ( null !== $score ) {
+							$ctrl_entry['score'] = $score;
+						}
+						if ( isset( $control_coords[ $code ] ) ) {
+							$ctrl_entry['x'] = $control_coords[ $code ]['x'];
+							$ctrl_entry['y'] = $control_coords[ $code ]['y'];
+						}
+						$controls[] = $ctrl_entry;
 					} elseif ( 'Finish' === $type ) {
 						$finish_leg = $leg_m;
+						if ( '' !== $code ) {
+							$finish_code = $code;
+						}
 					}
 				}
+
+				$course_map = self::build_course_map( $controls, $start_code, $finish_code, $control_coords );
 
 				$courses[ $course_name ] = array(
 					'name'               => $course_name,
@@ -201,11 +226,144 @@ class IOFXMLResults_Parser {
 					'number_of_controls' => count( $controls ),
 					'controls'           => $controls,
 					'finish_leg_length'  => $finish_leg,
+					'random_order'       => $random_order,
+					'course_map'         => $course_map,
 				);
 			}
 		}
 
 		return $courses;
+	}
+
+	/**
+	 * Extract planar coordinates for all Control nodes in RaceCourseData.
+	 *
+	 * Prefers MapPosition (x, y); falls back to equirectangular projection of Position (lng, lat).
+	 *
+	 * @param SimpleXMLElement $rcd_ns RaceCourseData children in IOF namespace.
+	 * @return array Map of control ID => [ 'x' => float, 'y' => float ].
+	 */
+	private static function parse_race_control_coords( SimpleXMLElement $rcd_ns ) {
+		$map_coords = array();
+		$geo_coords = array();
+		$lat_sum    = 0.0;
+
+		foreach ( $rcd_ns->Control as $ctrl ) {
+			$ctrl_ns = $ctrl->children( self::IOF_XMLNS );
+			$id      = isset( $ctrl_ns->Id ) ? trim( (string) $ctrl_ns->Id ) : '';
+			if ( '' === $id ) {
+				continue;
+			}
+
+			if ( isset( $ctrl_ns->MapPosition ) ) {
+				$mp_attrs = $ctrl_ns->MapPosition->attributes();
+				if ( isset( $mp_attrs['x'], $mp_attrs['y'] ) && is_numeric( (string) $mp_attrs['x'] ) && is_numeric( (string) $mp_attrs['y'] ) ) {
+					$map_coords[ $id ] = array(
+						'x' => (float) $mp_attrs['x'],
+						'y' => (float) $mp_attrs['y'],
+					);
+				}
+			}
+
+			if ( isset( $ctrl_ns->Position ) ) {
+				$pos_attrs = $ctrl_ns->Position->attributes();
+				if ( isset( $pos_attrs['lng'], $pos_attrs['lat'] ) && is_numeric( (string) $pos_attrs['lng'] ) && is_numeric( (string) $pos_attrs['lat'] ) ) {
+					$lat               = (float) $pos_attrs['lat'];
+					$lng               = (float) $pos_attrs['lng'];
+					$geo_coords[ $id ] = array(
+						'lat' => $lat,
+						'lng' => $lng,
+					);
+					$lat_sum          += $lat;
+				}
+			}
+		}
+
+		if ( ! empty( $geo_coords ) ) {
+			$mean_lat = $lat_sum / count( $geo_coords );
+			$cos_lat  = cos( deg2rad( $mean_lat ) );
+			$out      = array();
+			foreach ( $geo_coords as $id => $g ) {
+				$out[ $id ] = array(
+					'x' => $g['lng'] * $cos_lat,
+					'y' => $g['lat'],
+				);
+			}
+			return $out;
+		}
+
+		return $map_coords;
+	}
+
+	/**
+	 * Build course coordinate metadata and bounding box if coordinates are available.
+	 *
+	 * @param array       $controls       Parsed course controls.
+	 * @param string|null $start_code     Start control ID.
+	 * @param string|null $finish_code    Finish control ID.
+	 * @param array       $control_coords Map of control ID => [ 'x' => float, 'y' => float ].
+	 * @return array|null Course map data, or null if no coordinates exist.
+	 */
+	private static function build_course_map( array $controls, $start_code, $finish_code, array $control_coords ) {
+		$ctrl_map = array();
+		$points   = array();
+
+		foreach ( $controls as $ctrl ) {
+			if ( isset( $ctrl['x'], $ctrl['y'] ) ) {
+				$pt                         = array(
+					'x' => $ctrl['x'],
+					'y' => $ctrl['y'],
+				);
+				$ctrl_map[ $ctrl['code'] ] = $pt;
+				$points[]                  = $pt;
+			}
+		}
+
+		$start_pt = null;
+		if ( null !== $start_code && isset( $control_coords[ $start_code ] ) ) {
+			$start_pt = $control_coords[ $start_code ];
+			$points[] = $start_pt;
+		}
+
+		$finish_pt = null;
+		if ( null !== $finish_code && isset( $control_coords[ $finish_code ] ) ) {
+			$finish_pt = $control_coords[ $finish_code ];
+			$points[]  = $finish_pt;
+		}
+
+		if ( count( $points ) < 2 ) {
+			return null;
+		}
+
+		$xs = array_column( $points, 'x' );
+		$ys = array_column( $points, 'y' );
+
+		return array(
+			'bounds'   => array(
+				'min_x' => min( $xs ),
+				'max_x' => max( $xs ),
+				'min_y' => min( $ys ),
+				'max_y' => max( $ys ),
+			),
+			'start'    => $start_pt,
+			'finish'   => $finish_pt,
+			'controls' => $ctrl_map,
+		);
+	}
+
+	/**
+	 * Parse a numeric string into int or float.
+	 *
+	 * @param string $value Numeric string.
+	 * @return int|float
+	 */
+	private static function parse_number( $value ) {
+		$value = trim( (string) $value );
+		if ( false !== strpos( $value, '.' ) ) {
+			$float = (float) $value;
+			return ( (float) (int) $float === $float ) ? (int) $float : $float;
+		}
+		return (int) $value;
 	}
 
 	/**
@@ -266,6 +424,14 @@ class IOFXMLResults_Parser {
 		$length_meters      = ( $course_ns && isset( $course_ns->Length ) ) ? (int) $course_ns->Length : 0;
 		$number_of_controls = ( $course_ns && isset( $course_ns->NumberOfControls ) ) ? (int) $course_ns->NumberOfControls : 0;
 		$controls           = array();
+		$is_score           = false;
+
+		if ( isset( $cr_ns->Course ) ) {
+			$cr_course_attrs = $cr_ns->Course->attributes();
+			if ( isset( $cr_course_attrs['randomOrder'] ) && in_array( strtolower( (string) $cr_course_attrs['randomOrder'] ), array( 'true', '1' ), true ) ) {
+				$is_score = true;
+			}
+		}
 
 		if ( null !== $course_def ) {
 			if ( 0 === $length_meters && $course_def['length_meters'] > 0 ) {
@@ -275,10 +441,12 @@ class IOFXMLResults_Parser {
 				$number_of_controls = $course_def['number_of_controls'];
 			}
 			$controls = $course_def['controls'];
+			if ( ! empty( $course_def['random_order'] ) ) {
+				$is_score = true;
+			}
 		}
 
-		$controls_discovered = ! empty( $controls );
-		$runners             = array();
+		$raw_runners = array();
 
 		foreach ( $cr_ns->PersonResult as $person_result ) {
 			$pr_ns     = $person_result->children( self::IOF_XMLNS );
@@ -302,6 +470,25 @@ class IOFXMLResults_Parser {
 			$time_sec   = isset( $res->Time ) && '' !== trim( (string) $res->Time ) ? (int) $res->Time : null;
 			$behind_sec = isset( $res->TimeBehind ) && '' !== trim( (string) $res->TimeBehind ) ? (int) $res->TimeBehind : null;
 			$card       = isset( $res->ControlCard ) ? trim( (string) $res->ControlCard ) : '';
+
+			$score_val   = null;
+			$penalty_val = null;
+			foreach ( $res->Score as $score_el ) {
+				$s_attrs = $score_el->attributes();
+				$s_type  = isset( $s_attrs['type'] ) ? strtolower( trim( (string) $s_attrs['type'] ) ) : '';
+				$s_raw   = trim( (string) $score_el );
+				if ( '' === $s_raw || ! is_numeric( $s_raw ) ) {
+					continue;
+				}
+				$s_num = self::parse_number( $s_raw );
+				if ( 'penalty' === $s_type ) {
+					$penalty_val = $s_num;
+					$is_score    = true;
+				} elseif ( 'rank' !== $s_type && 'ranking' !== $s_type ) {
+					$score_val = $s_num;
+					$is_score  = true;
+				}
+			}
 
 			$start_ts  = isset( $res->StartTime ) ? strtotime( (string) $res->StartTime ) : false;
 			$finish_ts = isset( $res->FinishTime ) ? strtotime( (string) $res->FinishTime ) : false;
@@ -334,6 +521,52 @@ class IOFXMLResults_Parser {
 					);
 				}
 			}
+
+			$raw_runners[] = array(
+				'name'              => $name,
+				'club'              => $club,
+				'status'            => $status,
+				'position'          => $position,
+				'time_sec'          => $time_sec,
+				'elapsed_sec'       => $elapsed_sec,
+				'behind_sec'        => $behind_sec,
+				'card'              => $card,
+				'score'             => $score_val,
+				'penalty'           => $penalty_val,
+				'raw_splits'        => $raw_splits,
+				'additional_splits' => $additional_splits,
+			);
+		}
+
+		if ( null === $course_def && ! empty( $courses_by_name ) ) {
+			$course_def = self::find_fallback_score_course( $course_name, $class_name, $is_score, $raw_runners, $courses_by_name );
+			if ( null !== $course_def ) {
+				if ( 0 === $length_meters && $course_def['length_meters'] > 0 ) {
+					$length_meters = $course_def['length_meters'];
+				}
+				if ( 0 === $number_of_controls && $course_def['number_of_controls'] > 0 ) {
+					$number_of_controls = $course_def['number_of_controls'];
+				}
+				$controls = $course_def['controls'];
+				if ( ! empty( $course_def['random_order'] ) ) {
+					$is_score = true;
+				}
+			}
+		}
+
+		$course_map = ( null !== $course_def && ! empty( $course_def['course_map'] ) ) ? $course_def['course_map'] : null;
+
+		if ( $is_score ) {
+			return self::build_score_class_result( $class_name, $length_meters, $number_of_controls, $controls, $raw_runners, $course_map );
+		}
+
+		$controls_discovered = ! empty( $controls );
+		$runners             = array();
+
+		foreach ( $raw_runners as $raw_runner ) {
+			$raw_splits        = $raw_runner['raw_splits'];
+			$additional_splits = $raw_runner['additional_splits'];
+			$elapsed_sec       = $raw_runner['elapsed_sec'];
 
 			if ( ! $controls_discovered && ! empty( $raw_splits ) ) {
 				foreach ( $raw_splits as $idx => $sp ) {
@@ -384,14 +617,14 @@ class IOFXMLResults_Parser {
 			}
 
 			$runners[] = array(
-				'name'              => $name,
-				'club'              => $club,
-				'status'            => $status,
-				'position'          => $position,
-				'time_sec'          => $time_sec,
+				'name'              => $raw_runner['name'],
+				'club'              => $raw_runner['club'],
+				'status'            => $raw_runner['status'],
+				'position'          => $raw_runner['position'],
+				'time_sec'          => $raw_runner['time_sec'],
 				'elapsed_sec'       => $elapsed_sec,
-				'behind_sec'        => $behind_sec,
-				'card'              => $card,
+				'behind_sec'        => $raw_runner['behind_sec'],
+				'card'              => $raw_runner['card'],
 				'legs'              => $legs,
 				'finish_cum'        => $elapsed_sec,
 				'finish_leg'        => $finish_leg,
@@ -429,6 +662,7 @@ class IOFXMLResults_Parser {
 
 		return array(
 			'name'               => $class_name,
+			'is_score'           => false,
 			'length_meters'      => $length_meters,
 			'number_of_controls' => $number_of_controls,
 			'controls'           => $controls,
@@ -436,6 +670,260 @@ class IOFXMLResults_Parser {
 			'ideal_legs'         => $ideal_legs,
 			'ideal_finish_leg'   => $best_finish_leg,
 			'ideal_total'        => $ideal_complete ? $ideal_total : null,
+		);
+	}
+
+	/**
+	 * Fallback course lookup for Score-O classes whose ResultList class/course name
+	 * does not exactly match a CourseData <Course><Name> (e.g., "Score-2Hr+Knight" vs "Score-2Hr").
+	 *
+	 * @param string $course_name     ResultList Course/Name.
+	 * @param string $class_name      ResultList Class/Name.
+	 * @param bool   $is_score        Whether ResultList already indicates Score-O.
+	 * @param array  $raw_runners     Parsed raw runners for this class.
+	 * @param array  $courses_by_name CourseData courses keyed by name.
+	 * @return array|null Matched course definition or null.
+	 */
+	private static function find_fallback_score_course( $course_name, $class_name, $is_score, array $raw_runners, array $courses_by_name ) {
+		$punched_codes = array();
+		foreach ( $raw_runners as $runner ) {
+			foreach ( $runner['raw_splits'] as $sp ) {
+				if ( '' !== $sp['code'] ) {
+					$punched_codes[ $sp['code'] ] = true;
+				}
+			}
+		}
+
+		$target_name = strtolower( '' !== $course_name ? $course_name : $class_name );
+		$best_course = null;
+		$best_score  = -1;
+
+		foreach ( $courses_by_name as $cand_name => $cand ) {
+			if ( ! $is_score && empty( $cand['random_order'] ) ) {
+				continue;
+			}
+
+			$cand_codes = array();
+			foreach ( $cand['controls'] as $ctrl ) {
+				$cand_codes[ $ctrl['code'] ] = true;
+			}
+
+			$overlap = 0;
+			foreach ( $punched_codes as $code => $unused ) {
+				if ( isset( $cand_codes[ $code ] ) ) {
+					++$overlap;
+				}
+			}
+
+			if ( ! empty( $punched_codes ) && 0 === $overlap ) {
+				continue;
+			}
+
+			$cand_lower = strtolower( $cand_name );
+			$lcp        = 0;
+			$max_len    = min( strlen( $target_name ), strlen( $cand_lower ) );
+			while ( $lcp < $max_len && $target_name[ $lcp ] === $cand_lower[ $lcp ] ) {
+				++$lcp;
+			}
+
+			$is_prefix = ( '' !== $cand_lower && 0 === strpos( $target_name, $cand_lower ) )
+				|| ( '' !== $target_name && 0 === strpos( $cand_lower, $target_name ) );
+
+			similar_text( $target_name, $cand_lower, $pct );
+
+			$score = ( $is_prefix ? 10000 : 0 ) + ( $lcp * 100 ) + (int) round( $pct ) + ( $overlap * 2 );
+			if ( $score > $best_score ) {
+				$best_score  = $score;
+				$best_course = $cand;
+			}
+		}
+
+		return $best_course;
+	}
+
+	/**
+	 * Build a Score-O ClassResult with punched control order and per-leg rankings.
+	 *
+	 * @param string $class_name         Class name.
+	 * @param int    $length_meters      Course length in meters.
+	 * @param int    $number_of_controls Number of controls.
+	 * @param array  $controls           Course controls from CourseData (if available).
+	 * @param array  $raw_runners        Raw parsed runners.
+	 * @return array
+	 */
+	private static function build_score_class_result( $class_name, $length_meters, $number_of_controls, array $controls, array $raw_runners, $course_map = null ) {
+		$runners     = array();
+		$leg_buckets = array();
+
+		foreach ( $raw_runners as $r_idx => $raw_runner ) {
+			$punches     = array();
+			$score_legs  = array();
+			$prev_code   = 'Start';
+			$prev_time   = 0;
+			$prev_ok     = true;
+			$elapsed_sec = $raw_runner['elapsed_sec'];
+
+			foreach ( $raw_runner['raw_splits'] as $sp ) {
+				$code = $sp['code'];
+				if ( '' === $code ) {
+					continue;
+				}
+				$punches[] = $code;
+				$cum       = $sp['time'];
+				$leg       = ( ! $sp['missing'] && null !== $cum && $prev_ok && $cum >= $prev_time ) ? ( $cum - $prev_time ) : null;
+
+				$l_idx        = count( $score_legs );
+				$score_legs[] = array(
+					'from'      => $prev_code,
+					'to'        => $code,
+					'cum'       => $cum,
+					'leg'       => $leg,
+					'leg_rank'  => null,
+					'leg_count' => 0,
+				);
+
+				if ( null !== $leg ) {
+					$leg_key                   = $prev_code . '->' . $code;
+					$leg_buckets[ $leg_key ][] = array(
+						'r_idx' => $r_idx,
+						'l_idx' => $l_idx,
+						'leg'   => $leg,
+					);
+				}
+
+				if ( ! $sp['missing'] && null !== $cum ) {
+					$prev_time = $cum;
+					$prev_ok   = true;
+				} else {
+					$prev_ok = false;
+				}
+				$prev_code = $code;
+			}
+
+			if ( null !== $elapsed_sec && ! empty( $score_legs ) ) {
+				$finish_leg   = ( $prev_ok && $elapsed_sec >= $prev_time ) ? ( $elapsed_sec - $prev_time ) : null;
+				$l_idx        = count( $score_legs );
+				$score_legs[] = array(
+					'from'      => $prev_code,
+					'to'        => 'Finish',
+					'cum'       => $elapsed_sec,
+					'leg'       => $finish_leg,
+					'leg_rank'  => null,
+					'leg_count' => 0,
+				);
+
+				if ( null !== $finish_leg ) {
+					$leg_key                   = $prev_code . '->Finish';
+					$leg_buckets[ $leg_key ][] = array(
+						'r_idx' => $r_idx,
+						'l_idx' => $l_idx,
+						'leg'   => $finish_leg,
+					);
+				}
+			}
+
+			$route_points = array();
+			if ( null !== $course_map && ! empty( $punches ) ) {
+				if ( ! empty( $course_map['start'] ) ) {
+					$route_points[] = array(
+						'type' => 'start',
+						'code' => 'Start',
+						'x'    => $course_map['start']['x'],
+						'y'    => $course_map['start']['y'],
+					);
+				}
+				foreach ( $punches as $p_code ) {
+					if ( isset( $course_map['controls'][ $p_code ] ) ) {
+						$route_points[] = array(
+							'type' => 'control',
+							'code' => $p_code,
+							'x'    => $course_map['controls'][ $p_code ]['x'],
+							'y'    => $course_map['controls'][ $p_code ]['y'],
+						);
+					}
+				}
+				if ( ! empty( $course_map['finish'] ) && null !== $elapsed_sec && 'DidNotStart' !== $raw_runner['status'] && 'DidNotFinish' !== $raw_runner['status'] ) {
+					$route_points[] = array(
+						'type' => 'finish',
+						'code' => 'Finish',
+						'x'    => $course_map['finish']['x'],
+						'y'    => $course_map['finish']['y'],
+					);
+				}
+				if ( count( $route_points ) < 2 ) {
+					$route_points = array();
+				}
+			}
+
+			$score_val   = $raw_runner['score'];
+			$penalty_val = $raw_runner['penalty'];
+			$points_val  = ( null !== $score_val ) ? ( $score_val - ( null !== $penalty_val ? $penalty_val : 0 ) ) : null;
+
+			$runners[] = array(
+				'name'              => $raw_runner['name'],
+				'club'              => $raw_runner['club'],
+				'status'            => $raw_runner['status'],
+				'position'          => $raw_runner['position'],
+				'time_sec'          => $raw_runner['time_sec'],
+				'elapsed_sec'       => $elapsed_sec,
+				'behind_sec'        => $raw_runner['behind_sec'],
+				'card'              => $raw_runner['card'],
+				'score'             => $score_val,
+				'penalty'           => $penalty_val,
+				'points'            => $points_val,
+				'punches'           => $punches,
+				'score_legs'        => $score_legs,
+				'route_points'      => $route_points,
+				'additional_splits' => $raw_runner['additional_splits'],
+			);
+		}
+
+		// Rank each exact (from -> to) leg across all participants who ran that same leg.
+		foreach ( $leg_buckets as $entries ) {
+			$count = count( $entries );
+			if ( $count < 2 ) {
+				$only = $entries[0];
+				$runners[ $only['r_idx'] ]['score_legs'][ $only['l_idx'] ]['leg_count'] = 1;
+				continue;
+			}
+
+			usort(
+				$entries,
+				function ( $a, $b ) {
+					return $a['leg'] <=> $b['leg'];
+				}
+			);
+
+			$pos      = 0;
+			$rank     = 0;
+			$prev_val = null;
+
+			foreach ( $entries as $entry ) {
+				++$pos;
+				if ( $entry['leg'] !== $prev_val ) {
+					$rank     = $pos;
+					$prev_val = $entry['leg'];
+				}
+				$runners[ $entry['r_idx'] ]['score_legs'][ $entry['l_idx'] ]['leg_rank']  = $rank;
+				$runners[ $entry['r_idx'] ]['score_legs'][ $entry['l_idx'] ]['leg_count'] = $count;
+			}
+		}
+
+		if ( 0 === $number_of_controls && ! empty( $controls ) ) {
+			$number_of_controls = count( $controls );
+		}
+
+		return array(
+			'name'               => $class_name,
+			'is_score'           => true,
+			'length_meters'      => $length_meters,
+			'number_of_controls' => $number_of_controls,
+			'controls'           => $controls,
+			'course_map'         => $course_map,
+			'runners'            => $runners,
+			'ideal_legs'         => array(),
+			'ideal_finish_leg'   => null,
+			'ideal_total'        => null,
 		);
 	}
 

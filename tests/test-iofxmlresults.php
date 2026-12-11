@@ -242,5 +242,122 @@ assert_contains( '2.6 km 10 C', $stray_html_no_add, 'Splits table header shows 1
 assert_true( false === strpos( $stray_html_no_add, '(85)' ), 'Control 85 is not added as a column in 01_White splits table' );
 assert_true( false === strpos( $stray_html_no_add, '*85' ), 'Control 85 is omitted when show_additional=false' );
 
+// 11. Verify Score-O fixtures: randomOrder, Score/Penalty, Punches in order, and leg place across identical legs.
+$score_cd_path = __DIR__ . '/fixture-score-coursedata.xml';
+$score_rl_path = __DIR__ . '/fixture-score-results.xml';
+$score_parsed  = IOFXMLResults_Parser::parse_files( array( $score_cd_path, $score_rl_path ) );
+assert_true( ! is_wp_error( $score_parsed ), 'Score-O fixtures parse without WP_Error' );
+
+$score_class = $score_parsed['classes'][0];
+assert_true( $score_class['is_score'], 'Score-2Hr detected as Score-O class' );
+assert_same( 7, $score_class['number_of_controls'], 'Score-2Hr has 7 controls' );
+
+$sierra  = $score_class['runners'][0];
+$tango   = $score_class['runners'][1];
+$uniform = $score_class['runners'][2];
+
+assert_same( 29, $sierra['score'], 'Sierra score = 29' );
+assert_same( 0, $sierra['penalty'], 'Sierra penalty = 0' );
+assert_same( 29, $sierra['points'], 'Sierra net points = 29' );
+assert_same( array( '56', '47', '46', '903' ), $sierra['punches'], 'Sierra punches preserved in punched order' );
+assert_same( 26, $tango['score'], 'Tango score = 26' );
+assert_same( 4, $tango['penalty'], 'Tango penalty = 4' );
+assert_same( 22, $tango['points'], 'Tango net points = 26 - 4 = 22' );
+assert_same( 1, count( $tango['additional_splits'] ), 'Tango has 1 additional split' );
+
+// Start -> 56: Sierra = 80s (1/2), Tango = 120s (2/2).
+assert_same( 'Start', $sierra['score_legs'][0]['from'], 'Sierra leg 0 from Start' );
+assert_same( '56', $sierra['score_legs'][0]['to'], 'Sierra leg 0 to 56' );
+assert_same( 80, $sierra['score_legs'][0]['leg'], 'Sierra Start->56 leg = 80s' );
+assert_same( 1, $sierra['score_legs'][0]['leg_rank'], 'Sierra Start->56 leg rank = 1' );
+assert_same( 2, $sierra['score_legs'][0]['leg_count'], 'Sierra Start->56 leg count = 2' );
+assert_same( 2, $tango['score_legs'][0]['leg_rank'], 'Tango Start->56 leg rank = 2' );
+
+// 56 -> 47: Sierra = 240s, Tango = 240s (tie 1/2).
+assert_same( 1, $sierra['score_legs'][1]['leg_rank'], 'Sierra 56->47 tie rank = 1' );
+assert_same( 1, $tango['score_legs'][1]['leg_rank'], 'Tango 56->47 tie rank = 1' );
+
+// 66 -> 36: Tango = 200s (1/2), Uniform = 250s (2/2).
+assert_same( 1, $tango['score_legs'][3]['leg_rank'], 'Tango 66->36 leg rank = 1' );
+assert_same( 2, $tango['score_legs'][3]['leg_count'], 'Tango 66->36 leg count = 2' );
+assert_same( 2, $uniform['score_legs'][1]['leg_rank'], 'Uniform 66->36 leg rank = 2' );
+
+// Unique leg 903 -> Finish: only Sierra ran it, so leg_rank is null and leg_count is 1.
+assert_same( 'Finish', $sierra['score_legs'][4]['to'], 'Sierra last leg goes to Finish' );
+assert_same( 140, $sierra['score_legs'][4]['leg'], 'Sierra 903->Finish leg = 140s' );
+assert_same( null, $sierra['score_legs'][4]['leg_rank'], 'Unique leg has null leg_rank' );
+assert_same( 1, $sierra['score_legs'][4]['leg_count'], 'Unique leg has leg_count = 1' );
+
+// 12. Verify Score-O rendering uses Score-O table + Tap for splits pane, and NOT fixed-order table.
+$score_html = IOFXMLResults_Renderer::render( $score_parsed );
+assert_contains( 'iofxmlresults-score-table', $score_html, 'Score-O renders iofxmlresults-score-table' );
+assert_true( false === strpos( $score_html, 'iofxmlresults-splits-table' ), 'Score-O does NOT render fixed-order splits table' );
+assert_true( false === strpos( $score_html, 'iofxmlresults-summary-table' ), 'Score-O does NOT render fixed-order summary table' );
+assert_contains( '<th class="points">Points</th>', $score_html, 'Score-O table has Points header' );
+assert_true( strpos( $score_html, '<th class="pos">Pl</th>' ) < strpos( $score_html, '<th class="name">Name</th>' ), 'Pl header precedes Name header' );
+assert_true( strpos( $score_html, '<th class="name">Name</th>' ) < strpos( $score_html, '<th class="points">Points</th>' ), 'Points header immediately follows Name header' );
+assert_true( strpos( $score_html, '<td class="name">Runner Sierra</td>' ) < strpos( $score_html, '<td class="points">29</td>' ), 'Points cell follows Name cell' );
+assert_contains( '<td class="points">22</td>', $score_html, 'Tango net points 22 rendered' );
+assert_contains( '<th class="score">Score</th>', $score_html, 'Score-O table has Score header' );
+assert_contains( '<th class="penalty">Penalty</th>', $score_html, 'Score-O table has Penalty header' );
+assert_contains( '<td class="penalty"></td>', $score_html, 'Zero penalty renders as empty string' );
+assert_contains( '<td class="penalty">4</td>', $score_html, 'Non-zero penalty renders its value' );
+assert_contains( '<th class="splits-action">Splits</th>', $score_html, 'Score-O table has Splits header' );
+assert_contains( '<th class="punches">Punches</th>', $score_html, 'Score-O table has Punches header' );
+assert_contains( 'title="Show leg splits and leg places for Runner Sierra"', $score_html, 'Tap for splits button has hover title' );
+assert_contains( 'alt="Show leg splits and leg places for Runner Sierra"', $score_html, 'Tap for splits button has alt attribute' );
+assert_contains( '56, 47, 46, 903', $score_html, 'Sierra punches listed in order' );
+assert_contains( 'Tap here', $score_html, 'Tap here button rendered' );
+assert_contains( 'Start → 56', $score_html, 'Splits pane lists Start -> 56 leg' );
+assert_contains( '1 / 2', $score_html, 'Splits pane shows leg place 1 / 2' );
+assert_contains( 'Additional punches: *39 (15:00)', $score_html, 'Splits pane shows additional punch' );
+
+// Fixed-order HTML must NOT use Score-O format.
+assert_true( false === strpos( $html, 'iofxmlresults-score-table' ), 'Fixed-order event does NOT render Score-O table' );
+assert_true( false === strpos( $html, 'Tap here' ), 'Fixed-order event does NOT render Tap here' );
+
+// 13. Verify Score-O event with randomOrder="true" on <Course> and NO <Score> element in ResultList.
+$no_score_cd = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><RaceCourseData><Course randomOrder="true"><Name>ScoreNoPts</Name><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl></Course></RaceCourseData></CourseData>';
+$no_score_rl = '<ResultList xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>No Score Event</Name></Event><ClassResult><Class><Name>ScoreNoPts</Name></Class><PersonResult><Person><Name><Given>A</Given><Family>B</Family></Name></Person><Result><Time>300</Time><Position>1</Position><Status>OK</Status><SplitTime><ControlCode>32</ControlCode><Time>100</Time></SplitTime><SplitTime><ControlCode>31</ControlCode><Time>220</Time></SplitTime></Result></PersonResult></ClassResult></ResultList>';
+$no_score_parsed = IOFXMLResults_Parser::parse_xml_strings( array( $no_score_cd, $no_score_rl ) );
+assert_true( ! is_wp_error( $no_score_parsed ), 'Score-O without <Score> parses cleanly' );
+assert_true( $no_score_parsed['classes'][0]['is_score'], 'randomOrder=true on <Course> triggers Score-O even without <Score>' );
+$no_score_html = IOFXMLResults_Renderer::render( $no_score_parsed );
+assert_contains( 'iofxmlresults-score-table', $no_score_html, 'Score-O without <Score> uses Score-O table' );
+assert_true( false === strpos( $no_score_html, '<th class="score">' ), 'Score column omitted when no <Score> elements exist' );
+assert_same( null, $no_score_parsed['classes'][0]['course_map'], 'CourseData without coordinates does not compute course_map' );
+assert_same( array(), $no_score_parsed['classes'][0]['runners'][0]['route_points'], 'CourseData without coordinates does not compute route_points' );
+assert_true( false === strpos( $no_score_html, '<svg' ), 'CourseData without coordinates does not render SVG' );
+
+// 14. Verify Score-O SVG route map and True North arrow when coordinates are present.
+assert_true( ! empty( $score_class['course_map'] ), 'Score-O with geo coordinates computes course_map' );
+assert_true( count( $sierra['route_points'] ) >= 2, 'Sierra has route_points computed from geo coordinates' );
+assert_contains( 'class="iofxmlresults-score-route-svg"', $score_html, 'Score-O renders route SVG container' );
+assert_contains( 'class="iofxmlresults-route-svg"', $score_html, 'Score-O renders SVG element' );
+assert_contains( 'class="iofxmlresults-north-arrow"', $score_html, 'Score-O SVG includes True North arrow' );
+assert_contains( '<title>True North</title>', $score_html, 'True North arrow has accessible title' );
+assert_contains( '>N</text>', $score_html, 'True North arrow includes N label' );
+assert_contains( '<polyline points="', $score_html, 'Score-O SVG includes route polyline' );
+assert_contains( '<polygon points="', $score_html, 'Score-O SVG includes Start triangle' );
+assert_true( false === strpos( $score_html, '#c5cfd9' ), 'Score-O SVG omits unvisited grey circles' );
+assert_true( strpos( $score_html, 'iofxmlresults-score-splits-table' ) < strpos( $score_html, 'iofxmlresults-score-route-svg' ), 'SVG is rendered after/to the right of splits table' );
+
+// 15. Verify Score-O class/course name mismatch fallback (e.g. Score-2Hr+Knight -> Score-2Hr).
+$mismatch_rl = str_replace( '<Name>Score-2Hr</Name>', '<Name>Score-2Hr+Knight</Name>', file_get_contents( $score_rl_path ) );
+$mismatch_parsed = IOFXMLResults_Parser::parse_xml_strings( array( file_get_contents( $score_cd_path ), $mismatch_rl ) );
+assert_true( ! is_wp_error( $mismatch_parsed ), 'Score-O with +Knight suffix parses cleanly' );
+assert_true( ! empty( $mismatch_parsed['classes'][0]['course_map'] ), 'Mismatched Score-O class resolves course_map from CourseData' );
+assert_true( count( $mismatch_parsed['classes'][0]['runners'][0]['route_points'] ) >= 2, 'Mismatched Score-O class computes route_points' );
+$mismatch_html = IOFXMLResults_Renderer::render( $mismatch_parsed );
+assert_contains( 'class="iofxmlresults-route-svg"', $mismatch_html, 'Mismatched Score-O class renders SVG' );
+assert_contains( 'class="iofxmlresults-north-arrow"', $mismatch_html, 'Mismatched Score-O class renders True North arrow' );
+
+// 16. Verify compact North arrow does not overlap top-right controls or labels.
+assert_contains( 'transform="translate(527, 10)"', $score_html, 'North arrow is positioned in compact right gutter' );
+preg_match_all( '/<circle cx="([0-9.]+)"/', $score_html, $cx_matches );
+assert_true( ! empty( $cx_matches[1] ), 'Score-O SVG contains projected control circles' );
+$max_cx = max( array_map( 'floatval', $cx_matches[1] ) );
+assert_true( $max_cx <= 496.0, 'All projected control circles stay left of compact North arrow gutter (cx <= 496)' );
+
 echo sprintf( "Tests finished: %d passed, %d failed.\n", $passed, $failed );
 exit( $failed > 0 ? 1 : 0 );
