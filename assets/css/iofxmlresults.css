@@ -443,3 +443,8 @@
 	font-size: 0.9em;
 	font-style: italic;
 }
+.iofxmlresults-modern .iof-runner-route { margin: 1rem 0 0; }
+.iofxmlresults-modern .iof-runner-route svg { display: block; max-width: 100%; height: auto; }
+.iofxmlresults-modern .iof-runner-route figcaption { margin-top: 0.5rem; color: var(--iof-muted); }
+.iofxmlresults-modern .iofxmlresults-radio-route.fast { stroke: #2455a4; stroke-dasharray: 6 3; }
+.iofxmlresults-modern .iofxmlresults-radio-route.finish { stroke: #3d4550; stroke-dasharray: 2 3; }

@@ -41,5 +41,10 @@ results_page( 'upstream-classic', results_block( $upstream_results, array(
 ) ) );
 results_page( 'upstream-reversed', '[iofxmlresults id="' . $upstream_course . '" course_id="' . $upstream_results .
 	'" layout="modern" show_additional="false"]' );
+require_once __DIR__ . '/../fixtures/radio-sprint.php';
+$sprint = browser_fixture( 'sprint.xml', radio_fixture_results( radio_crossed_loops() ) );
+$sprint_course = browser_fixture( 'sprint-course.xml', radio_fixture_course() );
+results_page( 'sprint-route', results_block( $sprint, array( 'courseDataId' => $sprint_course, 'presentation' => 'sprint' ) ) );
+results_page( 'sprint-route-shortcode', sprintf( '[iofxmlresults id="%d" course_id="%d"]', $sprint, $sprint_course ) );
 
 require __DIR__ . '/seed-publication.php';

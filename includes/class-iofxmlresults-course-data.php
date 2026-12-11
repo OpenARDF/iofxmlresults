@@ -20,6 +20,57 @@ class IOFXMLResults_Course_Data {
 	}
 
 	public static function diagrams( $bytes, array $results, array $options ) {
+		$xml = self::read( $bytes, $results );
+		if ( is_wp_error( $xml ) ) {
+			return $xml;
+		}
+
+		$types = self::settings( $options['class_types'] ?? '' );
+		$orders = self::settings( $options['ideal_orders'] ?? '' );
+		$class_routes = array();
+		$planned = array();
+		$controls_by_race = array();
+		foreach ( self::matching_courses( $xml, $results['classes'] ) as list( $i, $race, $race_number, $course ) ) {
+			if ( ! isset( $controls_by_race[ $race_number ] ) ) {
+				$controls_by_race[ $race_number ] = self::controls( $race );
+			}
+			$class = $results['classes'][ $i ];
+			$visits = self::visits( $course, $controls_by_race[ $race_number ] );
+			if ( ! $visits ) {
+				continue;
+			}
+			$type = $types[ $i ] ?? $options['course_type'] ?? 'auto';
+			if ( ! in_array( $type, array( 'radio', 'score', 'regular' ), true ) ) {
+				$type = self::course_type( $visits, $class, $results['creator'], $options['format'] ?? '' );
+			}
+			$name = trim( (string) $course->Name );
+			$editor_order = $orders[ $i ] ?? '';
+			$published_order = '';
+			if ( 'radio' === $type && '' === $editor_order && isset( $options['published_orders'][ $i ] ) ) {
+				$published_order = self::published_order( $visits, $options['published_orders'][ $i ] );
+			}
+			$has_editor_order = '' !== $editor_order;
+			$key = serialize( array( $race_number, $name, (string) $course->CourseFamily, (string) $course->Id, $type, $has_editor_order ? $editor_order : $published_order ) );
+			$class_routes[ $i ] = $key;
+			// Classes sharing one diagram also share its figures. An editor override takes priority in either class order.
+			if ( isset( $planned[ $key ] ) && ( ! $has_editor_order || $planned[ $key ]['has_editor_order'] ) ) {
+				continue;
+			}
+			// Profiles, when supplied by a terrain integration, are directed and specific to this course.
+			$profiles = function_exists( 'apply_filters' ) && 'score' !== $type ?
+				apply_filters( 'iofxmlresults_leg_profiles', array(), $results['event_name'], $race_number, $name, $visits ) : array();
+			$route = IOFXMLResults_Course_Route::plan( $visits, $type, $editor_order, is_array( $profiles ) ? $profiles : array(),
+				self::number( $course->Length ), self::number( $course->Climb ), $published_order );
+			$route['name'] = $name;
+			$route['key'] = $key;
+			$planned[ $key ] = array( 'diagram' => $route, 'has_editor_order' => $has_editor_order );
+		}
+		return array_map( static function ( $key ) use ( $planned ) {
+			return $planned[ $key ]['diagram'];
+		}, $class_routes );
+	}
+
+	private static function read( $bytes, $results ) {
 		$previous = libxml_use_internal_errors( true );
 		$root = simplexml_load_string( $bytes, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA );
 		libxml_clear_errors();
@@ -32,11 +83,11 @@ class IOFXMLResults_Course_Data {
 		if ( ! self::same_event( $xml->Event, $results ) ) {
 			return new WP_Error( 'iof_course_event', __( 'The CourseData event does not match the results.', 'iofxmlresults' ) );
 		}
+		return $xml;
+	}
 
-		$types = self::settings( $options['class_types'] ?? '' );
-		$orders = self::settings( $options['ideal_orders'] ?? '' );
-		$class_routes = array();
-		$planned = array();
+	/** Use the same unambiguous class-to-course pairing for course and competitor diagrams. */
+	private static function matching_courses( $xml, $classes ) {
 		$race_numbers = array();
 		foreach ( $xml->RaceCourseData as $race ) {
 			$race_numbers[] = (string) $race->attributes()->raceNumber;
@@ -47,55 +98,106 @@ class IOFXMLResults_Course_Data {
 			if ( $race_counts[ $race_number ] > 1 ) {
 				continue;
 			}
-			$controls = array();
-			foreach ( $race->Control as $control ) {
-				$id = trim( (string) $control->Id );
-				// An ambiguous or unlocated object invalidates only courses that reference it.
-				$controls[ $id ] = array_key_exists( $id, $controls ) ? null : self::control( $id, $control );
-			}
-			foreach ( $results['classes'] as $i => $class ) {
+			foreach ( $classes as $i => $class ) {
 				if ( $class['course_count'] > 1 || ( '' === $class['race_number'] && count( $xml->RaceCourseData ) > 1 ) ||
 					( '' !== $class['race_number'] && $class['race_number'] !== ( $race_number ?: '1' ) ) ) {
 					continue;
 				}
 				$course = self::match_course( $race, $class );
-				if ( null === $course ) {
-					continue;
+				if ( null !== $course ) {
+					yield array( $i, $race, $race_number, $course );
 				}
-				$visits = self::visits( $course, $controls );
-				if ( ! $visits ) {
-					continue;
-				}
-				$type = $types[ $i ] ?? $options['course_type'] ?? 'auto';
-				if ( ! in_array( $type, array( 'radio', 'score', 'regular' ), true ) ) {
-					$type = self::course_type( $visits, $class, $results['creator'], $options['format'] ?? '' );
-				}
-				$name = trim( (string) $course->Name );
-				$editor_order = $orders[ $i ] ?? '';
-				$published_order = '';
-				if ( 'radio' === $type && '' === $editor_order && isset( $options['published_orders'][ $i ] ) ) {
-					$published_order = self::published_order( $visits, $options['published_orders'][ $i ] );
-				}
-				$has_editor_order = '' !== $editor_order;
-				$key = serialize( array( $race_number, $name, (string) $course->CourseFamily, (string) $course->Id, $type, $has_editor_order ? $editor_order : $published_order ) );
-				$class_routes[ $i ] = $key;
-				// Classes sharing one diagram also share its figures. An editor override takes priority in either class order.
-				if ( isset( $planned[ $key ] ) && ( ! $has_editor_order || $planned[ $key ]['has_editor_order'] ) ) {
-					continue;
-				}
-				// Profiles, when supplied by a terrain integration, are directed and specific to this course.
-				$profiles = function_exists( 'apply_filters' ) && 'score' !== $type ?
-					apply_filters( 'iofxmlresults_leg_profiles', array(), $results['event_name'], $race_number, $name, $visits ) : array();
-				$route = IOFXMLResults_Course_Route::plan( $visits, $type, $editor_order, is_array( $profiles ) ? $profiles : array(),
-					self::number( $course->Length ), self::number( $course->Climb ), $published_order );
-				$route['name'] = $name;
-				$route['key'] = $key;
-				$planned[ $key ] = array( 'diagram' => $route, 'has_editor_order' => $has_editor_order );
 			}
 		}
-		return array_map( static function ( $key ) use ( $planned ) {
-			return $planned[ $key ]['diagram'];
-		}, $class_routes );
+	}
+
+	private static function controls( $race ) {
+		$controls = array();
+		foreach ( $race->Control as $control ) {
+			$id = trim( (string) $control->Id );
+			// An ambiguous or unlocated object invalidates only courses that reference it.
+			$controls[ $id ] = array_key_exists( $id, $controls ) ? null : self::control( $id, $control );
+		}
+		return $controls;
+	}
+
+	/** Open course data can still identify fox roles when a position is missing. */
+	public static function radio_courses( $bytes, array $results, $trusted ) {
+		$xml = self::read( $bytes, $results );
+		if ( is_wp_error( $xml ) ) {
+			return array(); // The class diagram loader reports the editor diagnostic.
+		}
+		$courses = $definitions = array();
+		foreach ( self::matching_courses( $xml, $results['classes'] ) as list( $i, $race, $race_number, $course ) ) {
+			if ( ! isset( $definitions[ $race_number ] ) ) {
+				$definitions[ $race_number ] = array();
+				foreach ( $race->Control as $node ) {
+					$id = trim( (string) $node->Id );
+					$definitions[ $race_number ][ $id ] = array_key_exists( $id, $definitions[ $race_number ] ) ? null : $node;
+				}
+			}
+			$nodes = $definitions[ $race_number ];
+			$ids = $visits = array();
+			$start = $finish = null;
+			$scored_course = false;
+			foreach ( $course->CourseControl as $visit ) {
+				$id = trim( (string) $visit->Control );
+				if ( 1 !== count( $visit->Control ) || ! isset( $nodes[ $id ] ) ) {
+					continue 2;
+				}
+			switch ( (string) $visit->attributes()->type ) {
+					case 'Start': $start = $id; break;
+					case 'Finish': $finish = $id; break;
+					default:
+						$ids[] = $id;
+						$scored_course = $scored_course || null !== self::number( $visit->Score );
+				}
+			}
+			$last = end( $ids );
+			foreach ( $ids as $id ) {
+				$label = trim( (string) $nodes[ $id ]->children( self::NS )->Name ) ?: $id;
+				$visits[ $id ] = array( 'code' => $id, 'label' => $label,
+					'role' => IOFXMLResults_Radio::control_role( $nodes[ $id ], $label, $trusted, $id === $last ) );
+			}
+			$courses[ $i ] = array( 'visits' => $visits, 'map' => self::radio_map( $nodes, $visits, $start, $finish ), 'scored_course' => $scored_course );
+		}
+		return $courses;
+	}
+
+	/** Use a common coordinate system per course. Never bridge a missing mapped visit. */
+	private static function radio_map( $nodes, $visits, $start, $finish ) {
+		$geo = $map = array();
+		foreach ( array_unique( array_merge( array( $start, $finish ), array_keys( $visits ) ) ) as $id ) {
+			if ( ! isset( $nodes[ $id ] ) ) {
+				continue;
+			}
+			$node = $nodes[ $id ]->children( self::NS );
+			$point = self::control( (string) $id, $node );
+			if ( null !== $point ) {
+				$geo[ $id ] = $point;
+			}
+			if ( isset( $node->MapPosition ) ) {
+				$position = $node->MapPosition->attributes();
+				$x = (string) ( $position->x ?? '' );
+				$y = (string) ( $position->y ?? '' );
+				if ( is_numeric( $x ) && is_numeric( $y ) && is_finite( (float) $x ) && is_finite( (float) $y ) ) {
+					$map[ $id ] = array( 'x' => (float) $x, 'y' => (float) $y );
+				}
+			}
+		}
+		$true_north = count( $geo ) >= 2;
+		$points = $map;
+		if ( $true_north ) {
+			$origin = reset( $geo )['lng'];
+			$cosine = cos( deg2rad( array_sum( array_column( $geo, 'lat' ) ) / count( $geo ) ) );
+			$points = array_map( static function ( $point ) use ( $origin, $cosine ) {
+				return array( 'x' => ( fmod( $point['lng'] - $origin + 540, 360 ) - 180 ) * $cosine, 'y' => $point['lat'] );
+			}, $geo );
+		}
+		return count( $points ) < 2 ? null : array(
+			'start' => $points[ $start ] ?? null, 'finish' => $points[ $finish ] ?? null,
+			'controls' => $points, 'true_north' => $true_north,
+		);
 	}
 
 	private static function same_event( $event, $results ) {

@@ -3,7 +3,7 @@
  * Plugin Name: IOF XML Results
  * Plugin URI: https://github.com/mibanescu/iofxmlresults
  * Description: Parses IOF XML 3.0 ResultList files from the WordPress Media Library and renders orienteering results and split-times tables.
- * Version: 1.2.4
+ * Version: 1.2.5a
  * Author: Mihai Ibanescu <mihai.ibanescu@gmail.com>
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'IOFXMLRESULTS_VERSION', '1.2.4' );
+define( 'IOFXMLRESULTS_VERSION', '1.2.5a' );
 define( 'IOFXMLRESULTS_PLUGIN_FILE', __FILE__ );
 define( 'IOFXMLRESULTS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'IOFXMLRESULTS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -36,6 +36,7 @@ require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-parser.php
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-renderer.php';
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-publication.php';
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-course-data.php';
+require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-radio.php';
 
 /**
  * Plugin activation hook: create table and record current version.
@@ -167,6 +168,9 @@ function iofxmlresults_register_block() {
 				'idealOrders' => array( 'type' => 'string', 'default' => '' ),
 				'classDiagrams' => array( 'type' => 'string', 'default' => '' ),
 				'publicationId' => array( 'type' => 'integer', 'default' => 0 ),
+				'presentation' => array( 'type' => 'string', 'default' => 'auto' ),
+				'radioPublicationId' => array( 'type' => 'integer', 'default' => 0 ),
+				'radioPublicationName' => array( 'type' => 'string', 'default' => '' ),
 				'printableId' => array( 'type' => 'integer', 'default' => 0 ),
 				'pdfId' => array( 'type' => 'integer', 'default' => 0 ),
 				'csvId' => array( 'type' => 'integer', 'default' => 0 ),
@@ -222,7 +226,9 @@ function iofxmlresults_render_block( $attributes ) {
 			'class_types' => $attributes['classTypes'] ?? '',
 			'ideal_orders' => $attributes['idealOrders'] ?? '',
 			'class_diagrams' => $attributes['classDiagrams'] ?? '',
-			'publication_id' => $attributes['publicationId'] ?? 0,
+			'publication_id' => ( $attributes['publicationId'] ?? 0 ) ?: ( $attributes['radioPublicationId'] ?? 0 ),
+			'radio_publication' => ! empty( $attributes['radioPublicationId'] ),
+			'presentation' => $attributes['presentation'] ?? 'auto',
 			'printable_id' => $attributes['printableId'] ?? 0,
 			'pdf_id' => $attributes['pdfId'] ?? 0,
 			'csv_id' => $attributes['csvId'] ?? 0,
@@ -253,6 +259,8 @@ function iofxmlresults_shortcode( $atts ) {
 			'ideal_orders' => '',
 			'class_diagrams' => '',
 			'publication_id' => 0,
+			'radio_publication_id' => 0,
+			'presentation' => 'auto',
 			'printable_id' => 0,
 			'pdf_id' => 0,
 			'csv_id' => 0,
@@ -285,7 +293,9 @@ function iofxmlresults_shortcode( $atts ) {
 			'class_types' => $atts['class_types'],
 			'ideal_orders' => $atts['ideal_orders'],
 			'class_diagrams' => $atts['class_diagrams'],
-			'publication_id' => (int) $atts['publication_id'],
+			'publication_id' => (int) $atts['publication_id'] ?: (int) $atts['radio_publication_id'],
+			'radio_publication' => ! empty( $atts['radio_publication_id'] ),
+			'presentation' => $atts['presentation'],
 			'printable_id' => (int) $atts['printable_id'],
 			'pdf_id' => (int) $atts['pdf_id'],
 			'csv_id' => (int) $atts['csv_id'],
@@ -430,8 +440,16 @@ function iofxmlresults_process_and_render( array $args ) {
 		$sources[ $source['location'] ] = $source;
 	}
 
-	$modern = 'modern' === ( $args['layout'] ?? 'classic' );
+	$presentation = IOFXMLResults_Radio::presentation( $args['presentation'] ?? 'auto' );
+	$radio = in_array( $presentation, array( 'radio', 'classic', 'foxoring', 'sprint' ), true );
+	$legacy = ! empty( $args['radio_publication'] ) || count( $inputs ) > 1;
+	$modern = 'modern' === ( $args['layout'] ?? 'classic' ) || $radio || 'score' === $presentation;
+	// A searchable embed can attach CourseData for its class diagrams without opting into runner routes.
+	$auto_radio = 'auto' === $presentation && ( ! empty( $args['radio_publication'] ) || ( $legacy && ! $modern ) );
 	$orders = $modern ? iofxmlresults_course_orders( $args['course_order'] ?? 'auto', $args['class_orders'] ?? '' ) : array();
+	if ( 'fixed' === $presentation || 'score' === $presentation ) {
+		$orders = array( '*' => 'score' === $presentation ? 'any' : 'fixed' );
+	}
 	ksort( $sources, SORT_STRING );
 	$locations = array_keys( $sources );
 	$cache_location = count( $locations ) > 1 ? wp_json_encode( $locations ) : $locations[0];
@@ -460,7 +478,7 @@ function iofxmlresults_process_and_render( array $args ) {
 
 	$publication = null;
 	$warning     = '';
-	if ( $modern && ! empty( $args['publication_id'] ) ) {
+	if ( ( $modern || $legacy ) && ! empty( $args['publication_id'] ) && ! in_array( $presentation, array( 'fixed', 'score' ), true ) ) {
 		$publication = iofxmlresults_load_publication( $args['publication_id'], $parsed_data );
 		if ( is_wp_error( $publication ) ) {
 			// The public page remains usable. Only the editor responsible for this embed needs the diagnostic.
@@ -471,10 +489,28 @@ function iofxmlresults_process_and_render( array $args ) {
 			$publication = null;
 		}
 	}
+	// Reuse the paired input or the newer course-diagram attachment for radio routes.
+	$visible = ! empty( $args['show_results'] ) || ! empty( $args['show_splits'] );
+	if ( $visible && ! empty( $args['course_data_id'] ) ) {
+		$file = iofxmlresults_media_file( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
+		$course_bytes = $file ? IOFXMLResults_Parser::read_file( $file ) : null;
+	}
+	$radio_presentation = $radio ? $presentation : ( $auto_radio ? 'auto' : '' );
+	$radio_courses = array();
+	if ( $radio_presentation && is_string( $course_bytes ) ) {
+		$trusted = $radio || '' !== IOFXMLResults_Radio::format( $publication ) || IOFXMLResults_Radio::is_exporter( $parsed_data['creator'] );
+		$radio_courses = IOFXMLResults_Course_Data::radio_courses( $course_bytes, $parsed_data, $trusted );
+	}
+	if ( $auto_radio ) {
+		$modern = $modern || '' !== IOFXMLResults_Radio::format( $publication );
+		foreach ( $radio_courses as $course ) {
+			$modern = $modern || ( empty( $course['scored_course'] ) && in_array( 'FinishBeacon', array_column( $course['visits'], 'role' ), true ) );
+		}
+	}
 	$assets_allowed = empty( $args['publication_id'] ) || $publication;
 	$assets = $modern && $assets_allowed ? iofxmlresults_public_assets( $args ) : array();
 	$diagrams = array();
-	if ( ( ! empty( $args['course_data_id'] ) || null !== $course_bytes ) && ( ! empty( $args['show_results'] ) || ! empty( $args['show_splits'] ) ) ) {
+	if ( $visible && ( ! empty( $args['course_data_id'] ) || null !== $course_bytes ) ) {
 		$args['format'] = $publication->event->format ?? '';
 		foreach ( $publication->categories ?? array() as $category ) {
 			// Classic publications may explicitly publish the fox sequence in the category heading.
@@ -498,12 +534,14 @@ function iofxmlresults_process_and_render( array $args ) {
 		array(
 			'layout'       => $modern ? 'modern' : 'classic',
 			'publication'  => $publication,
+			'radio_presentation' => $radio_presentation,
+			'radio_courses' => $radio_courses,
+			'show_additional' => $args['show_additional'] ?? true,
 			'assets'       => $assets,
 			'diagrams'     => $diagrams,
 			'xml_url'      => $modern ? iofxmlresults_media_url( $result_source['attachment_id'] ?? 0, array() ) : '',
 			'show_results' => ! empty( $args['show_results'] ),
 			'show_splits'  => ! empty( $args['show_splits'] ),
-			'show_additional' => $args['show_additional'] ?? true,
 		)
 	);
 }
@@ -579,10 +617,6 @@ function iofxmlresults_public_assets( array $args ) {
 
 /** Revalidate file access even on a cache hit; terrain integrations may change independently of the XML. */
 function iofxmlresults_course_diagrams( $args, $results, $allow_images, $bytes = null ) {
-	if ( ! empty( $args['course_data_id'] ) ) {
-		$file = iofxmlresults_media_file( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
-		$bytes = $file ? IOFXMLResults_Parser::read_file( $file ) : null;
-	}
 	if ( ! is_string( $bytes ) ) {
 		return new WP_Error( 'iof_course_missing', __( 'The selected CourseData attachment is unavailable.', 'iofxmlresults' ) );
 	}

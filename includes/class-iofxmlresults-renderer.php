@@ -362,22 +362,24 @@ class IOFXMLResults_Renderer {
 	}
 
 	/**
-	 * Render an SVG course map for a Score-O participant's run.
+	 * Render an SVG course map for a Score-O or radio-O run.
 	 *
 	 * @param array  $route_points Ordered list of visited points with x/y coordinates.
 	 * @param string $runner_name  Participant name for accessibility label.
 	 * @param bool   $true_north   Whether the coordinates establish true north.
+	 * @param bool   $radio        Whether to preserve gaps and style separate Sprint phases.
 	 * @return string SVG markup.
 	 */
-	protected static function render_score_route_svg( array $route_points, $runner_name, $true_north ) {
+	protected static function render_score_route_svg( array $route_points, $runner_name, $true_north, $radio = false ) {
 		$width      = 540;
 		$height     = 480;
 		$pad_left   = 26;
 		$pad_right  = 44;
 		$pad_top    = 28;
 		$pad_bottom = 26;
-		$xs         = array_column( $route_points, 'x' );
-		$ys         = array_column( $route_points, 'y' );
+		$known      = $radio ? array_filter( $route_points ) : $route_points;
+		$xs         = array_column( $known, 'x' );
+		$ys         = array_column( $known, 'y' );
 		$min_x      = (float) min( $xs );
 		$max_x      = (float) max( $xs );
 		$min_y      = (float) min( $ys );
@@ -399,15 +401,57 @@ class IOFXMLResults_Renderer {
 
 		$poly_points   = array();
 		$projected_pts = array();
+		$segments = array();
+		$last = null;
+		$last_phase = null;
+		$segment_index = null;
 		foreach ( $route_points as $pt ) {
+			if ( null === $pt ) {
+				$last = null;
+				$segment_index = null;
+				continue;
+			}
 			list( $sx, $sy ) = $project( $pt['x'], $pt['y'] );
-			$poly_points[]   = $sx . ',' . $sy;
+			$point = $sx . ',' . $sy;
+			$phase = $pt['phase'] ?? '';
+			if ( $radio && null !== $last ) {
+				if ( null === $segment_index || $phase !== $last_phase ) {
+					// Meet at the preceding marker unless an unmapped visit interrupted the line.
+					$segment_index = count( $segments );
+					$segments[] = array( 'phase' => $phase, 'points' => array( $last ) );
+				}
+				$segments[ $segment_index ]['points'][] = $point;
+			}
+			$last = $point;
+			$last_phase = $phase;
+			$poly_points[] = $point;
 			$projected_pts[] = array(
 				'type' => $pt['type'],
 				'code' => $pt['code'],
 				'sx'   => $sx,
 				'sy'   => $sy,
 			);
+		}
+
+		if ( $radio ) {
+			$site = array();
+			$checkpoint_labels = array( __( 'Spectator', 'iofxmlresults' ), __( 'Finish Beacon', 'iofxmlresults' ) );
+			foreach ( $projected_pts as $index => $point ) {
+				if ( 'control' !== $point['type'] || ! in_array( $point['code'], $checkpoint_labels, true ) ) {
+					continue;
+				}
+				$key = $point['sx'] . ',' . $point['sy'];
+				if ( isset( $site[ $key ] ) ) {
+					$first = $site[ $key ];
+					if ( $projected_pts[ $first ]['code'] !== $point['code'] &&
+						in_array( $projected_pts[ $first ]['code'], $checkpoint_labels, true ) ) {
+						$projected_pts[ $first ]['code'] = __( 'Spectator / Finish Beacon', 'iofxmlresults' );
+					}
+					unset( $projected_pts[ $index ] );
+				} else {
+					$site[ $key ] = $index;
+				}
+			}
 		}
 
 		$aria_label = sprintf(
@@ -420,7 +464,9 @@ class IOFXMLResults_Renderer {
 		?>
 		<svg xmlns="http://www.w3.org/2000/svg" width="<?php echo (int) $width; ?>" height="<?php echo (int) $height; ?>" viewBox="0 0 <?php echo (int) $width; ?> <?php echo (int) $height; ?>" class="iofxmlresults-route-svg" role="img" aria-label="<?php echo esc_attr( $aria_label ); ?>">
 			<rect width="<?php echo (int) $width; ?>" height="<?php echo (int) $height; ?>" fill="#ffffff" stroke="#d0dbe5" stroke-width="1" rx="4" />
-			<polyline points="<?php echo esc_attr( implode( ' ', $poly_points ) ); ?>" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.88" />
+			<?php if ( $radio ) : foreach ( $segments as $segment ) : ?>
+				<polyline class="iofxmlresults-radio-route <?php echo esc_attr( $segment['phase'] ); ?>" points="<?php echo esc_attr( implode( ' ', $segment['points'] ) ); ?>" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title><?php echo esc_html( IOFXMLResults_Radio::phase_label( $segment['phase'] ) ); ?></title></polyline>
+			<?php endforeach; else : ?><polyline points="<?php echo esc_attr( implode( ' ', $poly_points ) ); ?>" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.88" /><?php endif; ?>
 			<?php foreach ( $projected_pts as $pt ) : ?>
 				<?php if ( 'start' === $pt['type'] ) : ?>
 					<?php
@@ -445,13 +491,11 @@ class IOFXMLResults_Renderer {
 					<text x="<?php echo esc_attr( (string) ( $pt['sx'] + 7 ) ); ?>" y="<?php echo esc_attr( (string) ( $pt['sy'] - 5 ) ); ?>" font-size="9" font-weight="600" font-family="sans-serif" fill="#880e4f"><?php echo esc_html( $pt['code'] ); ?></text>
 				<?php endif; ?>
 			<?php endforeach; ?>
-			<?php if ( $true_north ) : ?>
-				<g class="iofxmlresults-north-arrow" transform="translate(<?php echo (int) ( $width - 13 ); ?>, 10)">
-					<title><?php esc_html_e( 'True North', 'iofxmlresults' ); ?></title>
-					<path d="M 0,0 L 5.5,14 L 0,10 L -5.5,14 Z" fill="#111111" stroke="#111111" stroke-width="1.2" stroke-linejoin="round" />
-					<text x="0" y="24" text-anchor="middle" font-size="9" font-weight="700" font-family="sans-serif" fill="#111111">N</text>
-				</g>
-			<?php endif; ?>
+			<?php if ( $true_north ) : ?><g class="iofxmlresults-north-arrow" transform="translate(<?php echo (int) ( $width - 13 ); ?>, 10)">
+				<title><?php esc_html_e( 'True North', 'iofxmlresults' ); ?></title>
+				<path d="M 0,0 L 5.5,14 L 0,10 L -5.5,14 Z" fill="#111111" stroke="#111111" stroke-width="1.2" stroke-linejoin="round" />
+				<text x="0" y="24" text-anchor="middle" font-size="9" font-weight="700" font-family="sans-serif" fill="#111111">N</text>
+			</g><?php endif; ?>
 		</svg>
 		<?php
 		return preg_replace( '/>\s+</', '><', trim( ob_get_clean() ) );

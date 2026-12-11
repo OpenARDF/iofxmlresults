@@ -26,6 +26,9 @@ if ( ! function_exists( 'esc_html' ) ) {
 if ( ! function_exists( 'esc_attr' ) ) {
 	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
 }
+if ( ! function_exists( 'esc_attr_e' ) ) {
+	function esc_attr_e( $text, $domain = 'default' ) { echo esc_attr( $text ); }
+}
 if ( ! function_exists( 'wp_parse_args' ) ) {
 	function wp_parse_args( $args, $defaults = array() ) { return array_merge( $defaults, (array) $args ); }
 }
@@ -209,6 +212,8 @@ require_once __DIR__ . '/test-publication.php';
 check_radio_publication();
 require_once __DIR__ . '/test-course-diagrams.php';
 check_course_diagrams();
+require_once __DIR__ . '/test-radio-routes.php';
+check_radio_routes();
 
 $course_only_xml = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><RaceCourseData><Course><Name>TestCourse</Name><Length>1500</Length><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl><CourseControl type="Finish"><Control>F</Control></CourseControl></Course></RaceCourseData></CourseData>';
 $course_only     = IOFXMLResults_Parser::parse_xml_strings( array( $course_only_xml ) );

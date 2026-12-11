@@ -111,11 +111,16 @@ async function editor(browser, id) {
   const page = await browser.newPage();
   try {
     const editUrl = base + '/wp-admin/post.php?post=' + id + '&action=edit';
-    await page.goto(editUrl);
-    await page.locator('#user_login').fill('admin');
-    await page.locator('#user_pass').fill(password);
-    // Follow WordPress's authenticated redirect instead of interrupting the login navigation.
-    await Promise.all([page.waitForURL(editUrl), page.locator('#wp-submit').click()]);
+    const loginUrl = base + '/wp-login.php';
+    // Use WordPress's real login and share its cookies with the browser before opening the editor.
+    await page.request.get(loginUrl);
+    const login = await page.request.post(loginUrl, {
+      form: { log: 'admin', pwd: password, testcookie: '1', redirect_to: editUrl },
+      maxRedirects: 0,
+    });
+    assert.equal(login.status(), 302, 'WordPress should accept the staging credentials');
+    await page.goto(editUrl, { waitUntil: 'domcontentloaded' });
+    assert.equal(new URL(page.url()).pathname, '/wp-admin/post.php');
     // The 5.8 editor mounts blocks directly; current core puts them in a canvas iframe.
     const canvas = wp === '5.8' ? page : page.frameLocator('iframe[name="editor-canvas"]');
     const view = canvas.locator('.iofxmlresults-modern');

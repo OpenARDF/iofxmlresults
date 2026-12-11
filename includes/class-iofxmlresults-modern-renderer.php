@@ -17,6 +17,29 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		}
 		$publication = $args['publication'] ?? null;
 		$classes = $publication ? array_map( array( self::class, 'published_category' ), $publication->categories ) : $data['classes'];
+		if ( ! empty( $args['radio_presentation'] ) ) {
+			foreach ( $classes as $i => &$class ) {
+				$category = $publication->categories[ $i ] ?? null;
+				$index = $category ? IOFXMLResults_Publication::class_index( $category, $data['classes'] ) : $i;
+				$course = $args['radio_courses'][ $index ] ?? array();
+				$format = $args['radio_presentation'];
+				if ( 'auto' === $format || 'radio' === $format ) {
+					$roles = array_column( $course['visits'] ?? array(), 'role' );
+					$format = IOFXMLResults_Radio::format( $publication );
+					// An assigned point value is stronger evidence of Score-O than a control name is of radio-O.
+					if ( '' === $format && empty( $course['scored_course'] ) && in_array( 'FinishBeacon', $roles, true ) ) {
+						$format = in_array( 'SpectatorBeacon', $roles, true ) ? 'sprint' : 'radio';
+					}
+					if ( '' === $format && 'radio' === $args['radio_presentation'] ) {
+						$format = 'radio';
+					}
+				}
+				if ( '' !== $format ) {
+					$class = array_replace( $class, IOFXMLResults_Radio::build( $class['name'], $format, $course, $class['runners'], $category->results ?? null ) );
+				}
+			}
+			unset( $class );
+		}
 		$classes = self::with_diagrams( $classes, $args['diagrams'] ?? array(), $data['classes'], $publication );
 		// Keep a gallery link unless its image actually appears in a displayed category.
 		$shown = array_column( array_column( $classes, 'diagram' ), 'image' );
@@ -124,26 +147,30 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 	}
 
 	private static function category( array $class, array $args, $si_droid ) {
-		$fixed = 'fixed' === $class['course_order'];
+		$radio = isset( $class['radio_format'] );
+		$fixed = ! $radio && 'fixed' === $class['course_order'];
 		$show_additional = $args['show_additional'];
 		// The publication defines a points column. XML supplies one only for classes with scores.
 		$published = 'published' === $class['course_order'];
-		$has_scores = $published || (bool) array_filter( array_column( $class['runners'], 'scores' ) );
+		$has_scores = $radio || $published || (bool) array_filter( array_column( $class['runners'], 'scores' ) );
+		$points_label = $radio ? __( 'Foxes scored', 'iofxmlresults' ) : __( 'Points', 'iofxmlresults' );
+		$order_label = $radio ? __( 'Route order', 'iofxmlresults' ) : __( 'Punch order', 'iofxmlresults' );
 		$columns = $args['show_results'] ? array( __( 'Place', 'iofxmlresults' ) ) : array();
 		$columns[] = __( 'Competitor', 'iofxmlresults' );
 		if ( $args['show_results'] ) {
 			$columns[] = __( 'Status', 'iofxmlresults' );
 			if ( $has_scores ) {
-				$columns[] = __( 'Points', 'iofxmlresults' );
+				$columns[] = $points_label;
 			}
 			$columns[] = __( 'Runtime', 'iofxmlresults' );
-			$columns[] = $fixed ? __( 'Behind', 'iofxmlresults' ) : __( 'Punch order', 'iofxmlresults' );
+			$columns[] = $fixed ? __( 'Behind', 'iofxmlresults' ) : $order_label;
 		}
 		?>
 		<section class="iof-category" data-class-name="<?php echo esc_attr( $class['name'] ); ?>"<?php
 			if ( isset( $class['diagram_group'] ) ) { printf( ' data-diagram-group="%d"', $class['diagram_group'] ); }
 		?>>
 			<h4><?php echo esc_html( $class['name'] ); ?> <span>(<?php echo count( $class['runners'] ); ?>)</span></h4>
+			<?php if ( $radio ) : ?><p class="iof-course-meta"><?php echo esc_html( IOFXMLResults_Radio::format_label( $class['radio_format'] ) ); ?></p><?php endif; ?>
 			<?php if ( $fixed && $class['number_of_controls'] ) : ?>
 				<p class="iof-course-meta"><?php
 					if ( $class['length_meters'] ) {
@@ -159,7 +186,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				<?php foreach ( $class['runners'] as $runner ) : ?>
 					<tr class="iof-result">
 						<?php if ( $args['show_results'] ) : ?>
-							<?php self::cell( __( 'Place', 'iofxmlresults' ), $runner['position'] ); ?>
+								<?php self::cell( __( 'Place', 'iofxmlresults' ), $radio && $published ? $runner['published']->place : $runner['position'] ); ?>
 						<?php endif; ?>
 						<td class="iof-competitor" data-label="<?php esc_attr_e( 'Competitor', 'iofxmlresults' ); ?>">
 							<span class="iof-static-name"><?php echo esc_html( $runner['name'] ); ?></span>
@@ -175,7 +202,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 						<?php if ( $args['show_results'] ) : ?>
 							<?php self::cell( __( 'Status', 'iofxmlresults' ), $published ? $runner['status'] : ( 'OK' === $runner['status'] ? 'OK' : self::format_runner_result_time( $runner ) ) ); ?>
 							<?php if ( $published ) : ?>
-								<?php self::cell( __( 'Points', 'iofxmlresults' ), $runner['published']->points ); ?>
+								<?php self::cell( $points_label, $runner['published']->points ); ?>
+							<?php elseif ( $radio ) : ?>
+								<?php self::cell( $points_label, $runner['points'] ); ?>
 							<?php elseif ( $has_scores ) : ?>
 								<td data-label="<?php esc_attr_e( 'Points', 'iofxmlresults' ); ?>"><?php
 								if ( ! $runner['scores'] ) {
@@ -188,7 +217,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 								?></td>
 							<?php endif; ?>
 							<?php self::cell( __( 'Runtime', 'iofxmlresults' ), $published ? $runner['published']->runtime : self::time( $runner['time_sec'] ) ); ?>
-							<?php if ( $published ) : ?>
+							<?php if ( $radio ) : ?>
+								<?php self::cell( $order_label, $runner['punches'] ? implode( ', ', $runner['punches'] ) : null ); ?>
+							<?php elseif ( $published ) : ?>
 								<?php self::cell( __( 'Punch order', 'iofxmlresults' ), $runner['published']->punches ); ?>
 							<?php elseif ( $fixed ) : ?>
 								<?php self::cell( __( 'Behind', 'iofxmlresults' ), $runner['behind_sec'] > 0 ? '+' . self::time( $runner['behind_sec'] ) : null ); ?>
@@ -208,11 +239,15 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 					</tr>
 					<?php if ( $args['show_splits'] ) : ?>
 						<tr class="iof-detail"><td colspan="<?php echo count( $columns ); ?>">
+							<?php if ( $radio ) : ?>
+								<?php self::radio_details( $runner, $class['course_map'], $show_additional ); ?>
+							<?php else : ?>
 							<?php self::runner_splits( $runner, $fixed, $class['controls'] ?? array(), $show_additional ); ?>
 							<?php if ( ! empty( $runner['route_points'] ) ) : ?>
 								<div class="iofxmlresults-score-route-svg">
 									<?php echo self::render_score_route_svg( $runner['route_points'], $runner['name'], $class['course_map']['true_north'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 								</div>
+							<?php endif; ?>
 							<?php endif; ?>
 						</td></tr>
 					<?php endif; ?>
@@ -305,21 +340,52 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				$rows[] = array( null, $split['code'], 'Additional', null, $split['time'], null );
 			}
 		}
+		self::split_table( $runner['name'], $rows, isset( $runner['published'] ) );
+	}
+
+	private static function radio_details( array $runner, $map, $show_additional ) {
+		$rows = array();
+		foreach ( $runner['score_legs'] as $leg ) {
+			if ( $show_additional || ! $leg['extra'] ) {
+				$rows[] = array( $leg['from'], $leg['to'], $leg['status'] ?: '–', $leg['leg'], $leg['cum'], $leg['leg_rank'], $leg['phase'] );
+			}
+		}
+		self::split_table( $runner['name'], $rows, false );
+		if ( $runner['missing_punches'] ) {
+			/* translators: %s: comma-separated list of missed controls */
+			echo '<p>' . esc_html( sprintf( __( 'Missing punches: %s', 'iofxmlresults' ), implode( ', ', $runner['missing_punches'] ) ) ) . '</p>';
+		}
+		$points = array_filter( $runner['route_points'] );
+		if ( count( $points ) >= 2 ) {
+			echo '<figure class="iof-runner-route">' . self::render_score_route_svg( $runner['route_points'], $runner['name'], ! empty( $map['true_north'] ), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the SVG renderer.
+			if ( in_array( 'fast', array_column( $points, 'phase' ), true ) ) {
+				echo '<figcaption>' . esc_html__( 'Slow loop (solid), fast loop (dashed), finish (dotted)', 'iofxmlresults' ) . '</figcaption>';
+			}
+			echo '</figure>';
+		}
+	}
+
+	private static function split_table( $name, array $rows, $published ) {
 		if ( ! $rows ) {
 			echo '<p>' . esc_html__( 'No split details available.', 'iofxmlresults' ) . '</p>';
 			return;
 		}
 		$labels = array( __( 'From', 'iofxmlresults' ), __( 'Control', 'iofxmlresults' ), __( 'Status', 'iofxmlresults' ), __( 'Leg time', 'iofxmlresults' ), __( 'Total', 'iofxmlresults' ), __( 'Leg place', 'iofxmlresults' ) );
 		?>
-		<table class="iof-leg-table"><caption><?php printf( esc_html__( 'Splits for %s', 'iofxmlresults' ), esc_html( $runner['name'] ) ); ?></caption>
+		<table class="iof-leg-table"><caption><?php printf( esc_html__( 'Splits for %s', 'iofxmlresults' ), esc_html( $name ) ); ?></caption>
 			<thead><tr><?php foreach ( $labels as $label ) : ?><th scope="col"><?php echo esc_html( $label ); ?></th><?php endforeach; ?></tr></thead>
-			<tbody><?php foreach ( $rows as $row ) : ?><tr><?php
-				if ( ! isset( $runner['published'] ) ) {
+			<tbody><?php $phase = ''; foreach ( $rows as $row ) :
+				if ( ! empty( $row[6] ) && $phase !== $row[6] ) {
+					$phase = $row[6];
+					echo '<tr class="iof-radio-phase"><th colspan="6" scope="row">' . esc_html( IOFXMLResults_Radio::phase_label( $phase ) ) . '</th></tr>';
+				}
+				?><tr><?php
+				if ( ! $published ) {
 					$row[3] = self::time( $row[3] );
 					$row[4] = self::time( $row[4] );
 				}
-				foreach ( $row as $index => $value ) {
-					self::cell( $labels[ $index ], $value );
+				foreach ( $labels as $index => $label ) {
+					self::cell( $label, $row[ $index ] );
 				}
 			?></tr><?php endforeach; ?></tbody>
 		</table>

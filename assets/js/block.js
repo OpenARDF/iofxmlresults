@@ -54,6 +54,9 @@
 			idealOrders: { type: 'string', default: '' },
 			classDiagrams: { type: 'string', default: '' },
 			publicationId: { type: 'number', default: 0 },
+			presentation: { type: 'string', default: 'auto' },
+			radioPublicationId: { type: 'number', default: 0 },
+			radioPublicationName: { type: 'string', default: '' },
 			printableId: { type: 'number', default: 0 },
 			pdfId: { type: 'number', default: 0 },
 			csvId: { type: 'number', default: 0 },
@@ -83,12 +86,13 @@
 			var attributes = props.attributes;
 			var blockProps = useBlockProps();
 
-			var emptyFiles = { courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
+			var emptyFiles = { courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, radioPublicationId: 0, radioPublicationName: '', printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
 			var courseId = attributes.courseAttachmentId || attributes.courseDataId;
 			function onSelectCourse( id ) {
 				props.setAttributes( { courseDataId: 0, courseAttachmentId: id, courseFileUrl: '', courseFileName: '' } );
 			}
 
+			var radio = [ 'radio', 'classic', 'foxoring', 'sprint' ].indexOf( attributes.presentation ) !== -1;
 			function onSelectMedia( media ) {
 				var replaceFirst = ( attributes.attachmentId || attributes.fileUrl ) && media.id !== attributes.attachmentId;
 				props.setAttributes( Object.assign( {}, replaceFirst ? emptyFiles : {}, {
@@ -110,10 +114,13 @@
 			}
 
 			function picker( key, types, selectLabel, removeLabel, multiple ) {
-				return el( AttachmentPicker, { value: attributes[ key ], types: types, selectLabel: selectLabel,
+				var legacyId = key === 'publicationId' ? attributes.radioPublicationId : 0;
+				return el( AttachmentPicker, { value: attributes[ key ] || legacyId, types: types, selectLabel: selectLabel,
 					removeLabel: removeLabel, multiple: multiple, onChange: function ( value ) {
 						var change = {};
 						change[ key ] = value;
+						// Keep auto-detection on older embeds when replacing the attachment that enabled it.
+						if ( key === 'publicationId' && legacyId ) { change.radioPublicationId = value; }
 						props.setAttributes( change );
 					} } );
 			}
@@ -170,6 +177,19 @@
 							{ label: __( 'Searchable results', 'iofxmlresults' ), value: 'modern' }
 						],
 						onChange: function ( layout ) { props.setAttributes( { layout: layout } ); }
+					} ),
+					el( components.SelectControl, {
+						label: __( 'Results presentation', 'iofxmlresults' ), value: attributes.presentation,
+						options: [
+							{ value: 'auto', label: __( 'Use results layout', 'iofxmlresults' ) },
+							{ value: 'radio', label: __( 'Radio-O — detect discipline', 'iofxmlresults' ) },
+							{ value: 'classic', label: __( 'Radio-O Classic', 'iofxmlresults' ) },
+							{ value: 'foxoring', label: __( 'Radio-O Foxoring', 'iofxmlresults' ) },
+							{ value: 'sprint', label: __( 'Radio-O Sprint', 'iofxmlresults' ) },
+							{ value: 'score', label: __( 'Score-O', 'iofxmlresults' ) },
+							{ value: 'fixed', label: __( 'Fixed order — use XML results', 'iofxmlresults' ) }
+						],
+						onChange: function ( presentation ) { props.setAttributes( { presentation: presentation } ); }
 					} ),
 					attributes.layout === 'modern' && el( components.SelectControl, {
 						label: __( 'Course order', 'iofxmlresults' ), value: attributes.courseOrder,
@@ -239,7 +259,7 @@
 						onChange: function ( value ) { props.setAttributes( { classDiagrams: value } ); }
 					} )
 				),
-				attributes.layout === 'modern' && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: true },
+				( attributes.layout === 'modern' || radio || attributes.radioPublicationId ) && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: true },
 					el( 'p', {}, __( 'Choose files for the same event as the XML. A matching public results JSON supplies the published standings and splits.', 'iofxmlresults' ) ),
 					picker( 'publicationId', [ 'application/json' ], __( 'Select public results JSON', 'iofxmlresults' ), __( 'Remove public results JSON', 'iofxmlresults' ) ),
 					picker( 'printableId', [ 'text/html' ], __( 'Select printable HTML', 'iofxmlresults' ), __( 'Remove printable HTML', 'iofxmlresults' ) ),
