@@ -128,6 +128,7 @@ async function editor(browser, id) {
     assert.match(await view.innerText(), /Fox-1/);
     await page.keyboard.press('Escape');
     await view.locator('h2').click();
+    await page.getByRole('button', { name: 'Radio-Oracle publication and event files', exact: true }).click();
     await page.getByRole('button', { name: 'Remove public results JSON' }).click();
     await canvas.getByText('Entrants', { exact: true }).waitFor();
     assert.equal(await view.locator('.iof-result').count(), 10);
