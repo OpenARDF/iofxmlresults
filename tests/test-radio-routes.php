@@ -40,6 +40,7 @@ function check_mixed_radio_detection() {
 function check_radio_routes() {
 	check_mixed_radio_detection();
 	$entries = radio_crossed_loops() + array(
+		'Appended duplicate' => array( 'OK', 1080, array( array( '31', 100 ), array( '70', 400 ), array( '51', 700 ), array( '99', 1053 ), array( '51', 704, 'Additional' ) ) ),
 		'Retired' => array( 'DidNotFinish', 30, array( array( '31', 19 ), array( '70', null, 'Missing' ), array( '99', null, 'Missing' ) ) ),
 		'Off-course punch' => array( 'OK', 100, array( array( '31', 10 ), array( '70', 20 ), array( '67', 40, 'Additional' ), array( '51', 75 ), array( '99', 90 ) ) ),
 	);
@@ -48,6 +49,11 @@ function check_radio_routes() {
 	$courses = IOFXMLResults_Course_Data::radio_courses( $course_xml, $xml, true );
 	$built = IOFXMLResults_Radio::build( 'Medium', 'sprint', $courses[0], $xml['classes'][0]['runners'] );
 	$runners = array_column( $built['runners'], null, 'name' );
+	$duplicate = $runners['Appended duplicate'];
+	assert_same( array( 'Start', 'Fox-1', 'Spectator', 'Fox-1F', 'Finish Beacon', 'Finish' ), array_column( $duplicate['route_points'], 'code' ), 'An appended earlier punch cannot add a detour to the mapped Sprint route' );
+	assert_same( array( 100, 300, 300, 353, 27 ), array_column( $duplicate['score_legs'], 'leg' ), 'An appended duplicate leaves the original timed legs intact' );
+	$finish = end( $duplicate['score_legs'] );
+	assert_same( array( 'Finish Beacon', 3, 3 ), array( $finish['from'], $finish['leg_rank'], $finish['leg_count'] ), 'The genuine finish leg ranks with the other beacon-to-finish legs' );
 	$crossed = $runners['Crossed loops'];
 	assert_same( 1, $crossed['points'], 'Early fast and late slow punches do not score and the correct revisit does' );
 	assert_same( array( 'Fox-2F', 'Sp', 'Fox-1', 'Fox-2F', 'B' ), $crossed['punches'], 'Radio standings show the recorded order, including wrong-loop punches' );
@@ -59,6 +65,7 @@ function check_radio_routes() {
 
 	$args = array( 'layout' => 'modern', 'radio_presentation' => 'sprint', 'radio_courses' => $courses );
 	$html = IOFXMLResults_Renderer::render( $xml, $args );
+	assert_contains( 'data-label="From">–</td><td data-label="Control">Fox-1F</td><td data-label="Status">Additional</td><td data-label="Leg time">–</td><td data-label="Total">11:44</td><td data-label="Leg place">–</td>', $html, 'The duplicate retains its cumulative time without a leg or rank' );
 	assert_contains( 'data-label="Route order">Fox-2F, Sp, Fox-1, Fox-2F, B', $html, 'The standings render the recorded route' );
 	assert_contains( 'data-label="Status">Additional</td>', $html, 'The default split table identifies additional punches' );
 	assert_same( false, strpos( IOFXMLResults_Renderer::render( $xml, $args + array( 'show_additional' => false ) ), 'data-label="Status">Additional</td>' ), 'Additional split display can be turned off without changing the route' );

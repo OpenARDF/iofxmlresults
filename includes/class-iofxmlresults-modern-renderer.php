@@ -326,11 +326,15 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			}
 		}
 		if ( $show_additional && ( $fixed || isset( $runner['score_legs'] ) ) ) {
-			foreach ( $runner['additional_splits'] as $split ) {
-				$rows[] = array( null, $split['code'], 'Additional', null, $split['time'], null );
-			}
+			self::append_additional_splits( $rows, $runner );
 		}
 		self::split_table( $runner['name'], $rows, isset( $runner['published'] ) );
+	}
+
+	private static function append_additional_splits( array &$rows, array $runner ) {
+		foreach ( $runner['additional_splits'] ?? array() as $split ) {
+			$rows[] = array( null, $split['code'], 'Additional', null, $split['time'], null );
+		}
 	}
 
 	private static function radio_details( array $runner, $map, $show_additional ) {
@@ -339,6 +343,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			if ( $show_additional || ! $leg['extra'] ) {
 				$rows[] = array( $leg['from'], $leg['to'], $leg['status'] ?: '–', $leg['leg'], $leg['cum'], $leg['leg_rank'], $leg['phase'] );
 			}
+		}
+		if ( $show_additional ) {
+			self::append_additional_splits( $rows, $runner );
 		}
 		self::split_table( $runner['name'], $rows, false );
 		if ( $runner['missing_punches'] ) {

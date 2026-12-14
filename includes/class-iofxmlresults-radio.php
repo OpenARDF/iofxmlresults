@@ -113,10 +113,24 @@ class IOFXMLResults_Radio {
 	}
 
 	/** Adapt the common XML records without changing fixed-order or Score-O parsing. */
-	private static function xml_runners( array $runners, $si_droid ) {
+	private static function xml_runners( array $runners, $si_droid, array $allowed ) {
 		foreach ( $runners as &$runner ) {
 			$runner['observations'] = array();
+			$runner['additional_splits'] = array();
+			$last_visit = null;
 			foreach ( $runner['splits'] as $split ) {
+				// SI-Droid can append earlier extras after the last control. Keep their times
+				// separate from the route, but retain chronological wrong-loop visits.
+				if ( 'Additional' === $split['status'] && null !== $split['time_sec'] && null !== $last_visit && $split['time_sec'] < $last_visit ) {
+					$runner['additional_splits'][] = array(
+						'code' => $allowed[ $split['code'] ]['label'] ?? $split['code'],
+						'time' => $split['time_sec'],
+					);
+					continue;
+				}
+				if ( 'OK' === $split['status'] && null !== $split['time_sec'] && '' !== $split['code'] ) {
+					$last_visit = $split['time_sec'];
+				}
 				$runner['observations'][] = array(
 					'code' => $split['code'], 'time' => $split['time_sec'],
 					'status' => 'OK' === $split['status'] ? '' : $split['status'],
@@ -200,9 +214,9 @@ class IOFXMLResults_Radio {
 	}
 
 	public static function build( $name, $format, array $course, array $runners, $publication = null, $si_droid = false ) {
-		$runners = null === $publication ? self::xml_runners( $runners, $si_droid ) : self::published_runners( $publication, $course, $format );
-
 		$allowed = $course['visits'] ?? array();
+		$runners = null === $publication ? self::xml_runners( $runners, $si_droid, $allowed ) : self::published_runners( $publication, $course, $format );
+
 		$roles = array_column( $allowed, 'role', 'code' );
 		$map = $course['map'] ?? null;
 		$has_beacon = in_array( 'FinishBeacon', $roles, true );
@@ -278,7 +292,6 @@ class IOFXMLResults_Radio {
 
 		$runner['punches'] = array();
 		$runner['score_legs'] = array();
-		$runner['additional_splits'] = array();
 		$runner['missing_punches'] = array();
 		foreach ( $runner['observations'] as $punch ) {
 			if ( 'Missing' === $punch['status'] && '' !== $punch['code'] ) {
