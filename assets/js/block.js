@@ -201,16 +201,6 @@
 						],
 						onChange: function ( courseOrder ) { props.setAttributes( { courseOrder: courseOrder } ); }
 					} ),
-					attributes.layout === 'modern' && el( components.TextControl, {
-						label: __( 'Class order overrides', 'iofxmlresults' ), value: attributes.classOrders,
-						help: __( 'Number classes in XML order, starting at 1. Example: 2=any, 3=fixed', 'iofxmlresults' ),
-						onChange: function ( classOrders ) { props.setAttributes( { classOrders: classOrders } ); }
-					} ),
-					( attributes.layout === 'modern' || radio ) && el( components.TextControl, {
-						label: __( 'Class results presentation overrides', 'iofxmlresults' ), value: attributes.classPresentations,
-						help: __( 'Number classes in XML order. Use fixed, score, radio, classic, foxoring or sprint. Example: 1=classic, 3=score, 9=sprint. Diagram settings are separate.', 'iofxmlresults' ),
-						onChange: function ( classPresentations ) { props.setAttributes( { classPresentations: classPresentations } ); }
-					} ),
 					el( ToggleControl, {
 						label: __( 'Show Results Tables', 'iofxmlresults' ),
 						checked: attributes.showResults,
@@ -231,7 +221,7 @@
 						onChange: function ( showAdditional ) { props.setAttributes( { showAdditional: showAdditional } ); }
 					} )
 				),
-				el( PanelBody, { title: __( 'Course diagrams', 'iofxmlresults' ), initialOpen: false },
+				el( PanelBody, { title: __( 'Course diagrams', 'iofxmlresults' ), initialOpen: true },
 					el( AttachmentPicker, {
 						value: courseId, types: [ 'application/xml', 'text/xml' ],
 						selectLabel: __( 'Select CourseData XML', 'iofxmlresults' ),
@@ -248,24 +238,9 @@
 							{ value: 'score', label: __( 'Score-O', 'iofxmlresults' ) }
 						],
 						onChange: function ( value ) { props.setAttributes( { courseType: value } ); }
-					} ),
-					!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
-						label: __( 'Class diagram type overrides', 'iofxmlresults' ), value: attributes.classTypes,
-						help: __( 'Number classes in results XML order, for example 1=radio, 3=score.', 'iofxmlresults' ),
-						onChange: function ( value ) { props.setAttributes( { classTypes: value } ); }
-					} ),
-					!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
-						label: __( 'Organizer’s ideal radio orders', 'iofxmlresults' ), value: attributes.idealOrders,
-						help: __( 'Enter every intermediate control ID in visit order, including the beacon. For example 1=42 41 B, 2=41 B.', 'iofxmlresults' ),
-						onChange: function ( value ) { props.setAttributes( { idealOrders: value } ); }
-					} ),
-					!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
-						label: __( 'Supplied diagram image IDs by class', 'iofxmlresults' ), value: attributes.classDiagrams,
-						help: __( 'For example 2=456 uses Media Library image 456 for the second class.', 'iofxmlresults' ),
-						onChange: function ( value ) { props.setAttributes( { classDiagrams: value } ); }
 					} )
 				),
-				( attributes.layout === 'modern' || radio || attributes.radioPublicationId ) && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: true },
+				( attributes.layout === 'modern' || radio || attributes.radioPublicationId ) && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: false },
 					el( 'p', {}, __( 'Choose files for the same event as the XML. A matching public results JSON supplies the published standings and splits.', 'iofxmlresults' ) ),
 					picker( 'publicationId', [ 'application/json' ], __( 'Select public results JSON', 'iofxmlresults' ), __( 'Remove public results JSON', 'iofxmlresults' ) ),
 					picker( 'printableId', [ 'text/html' ], __( 'Select printable HTML', 'iofxmlresults' ), __( 'Remove printable HTML', 'iofxmlresults' ) ),
@@ -273,6 +248,35 @@
 					picker( 'csvId', [ 'text/csv' ], __( 'Select split results CSV', 'iofxmlresults' ), __( 'Remove split results CSV', 'iofxmlresults' ) ),
 					picker( 'diagramIds', [ 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/svg+xml' ], __( 'Select course diagrams', 'iofxmlresults' ), __( 'Remove course diagrams', 'iofxmlresults' ), true )
 				)
+			);
+
+			// Use WordPress's existing Advanced panel so the two file pickers stay easy to find.
+			var advanced = el( blockEditor.InspectorAdvancedControls, {},
+				attributes.layout === 'modern' && el( components.TextControl, {
+					label: __( 'Class order overrides', 'iofxmlresults' ), value: attributes.classOrders,
+					help: __( 'Number classes in XML order, starting at 1. Example: 2=any, 3=fixed', 'iofxmlresults' ),
+					onChange: function ( classOrders ) { props.setAttributes( { classOrders: classOrders } ); }
+				} ),
+				( attributes.layout === 'modern' || radio ) && el( components.TextControl, {
+					label: __( 'Class results presentation overrides', 'iofxmlresults' ), value: attributes.classPresentations,
+					help: __( 'Number classes in XML order. Use fixed, score, radio, classic, foxoring or sprint. Example: 1=classic, 3=score, 9=sprint. Diagram settings are separate.', 'iofxmlresults' ),
+					onChange: function ( classPresentations ) { props.setAttributes( { classPresentations: classPresentations } ); }
+				} ),
+				!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
+					label: __( 'Class diagram type overrides', 'iofxmlresults' ), value: attributes.classTypes,
+					help: __( 'Number classes in results XML order, for example 1=radio, 3=score.', 'iofxmlresults' ),
+					onChange: function ( value ) { props.setAttributes( { classTypes: value } ); }
+				} ),
+				!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
+					label: __( 'Organizer’s ideal radio orders', 'iofxmlresults' ), value: attributes.idealOrders,
+					help: __( 'Enter every intermediate control ID in visit order, including the beacon. For example 1=42 41 B, 2=41 B.', 'iofxmlresults' ),
+					onChange: function ( value ) { props.setAttributes( { idealOrders: value } ); }
+				} ),
+				!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
+					label: __( 'Supplied diagram image IDs by class', 'iofxmlresults' ), value: attributes.classDiagrams,
+					help: __( 'For example 2=456 uses Media Library image 456 for the second class.', 'iofxmlresults' ),
+					onChange: function ( value ) { props.setAttributes( { classDiagrams: value } ); }
+				} )
 			);
 
 			var content;
@@ -308,7 +312,7 @@
 				} );
 			}
 
-			return el( 'div', blockProps, inspector, content );
+			return el( 'div', blockProps, inspector, advanced, content );
 		},
 		save: function () {
 			return null;

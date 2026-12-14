@@ -8,11 +8,14 @@ class IOFXMLResults_Course_Route {
 	// Exact subset search costs O(n² 2^n) per free-order section. Fixed anchors separate sections.
 	const MAX_FREE_VISITS = 12;
 
+	// The haversine formula uses twice Earth's mean radius (6,371 km).
+	private const EARTH_DIAMETER_METERS = 12742000;
+
 	public static function distance( $a, $b ) {
 		$lat = sin( deg2rad( $b['lat'] - $a['lat'] ) / 2 );
 		$lng = sin( deg2rad( $b['lng'] - $a['lng'] ) / 2 );
 		$h = $lat * $lat + cos( deg2rad( $a['lat'] ) ) * cos( deg2rad( $b['lat'] ) ) * $lng * $lng;
-		return 12742000 * asin( sqrt( min( 1, max( 0, $h ) ) ) );
+		return self::EARTH_DIAMETER_METERS * asin( sqrt( min( 1, max( 0, $h ) ) ) );
 	}
 
 	public static function plan( $visits, $type, $explicit, $profiles, $published_length, $published_climb, $published_order = '' ) {

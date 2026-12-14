@@ -55,7 +55,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		$title   = $data['event_name'];
 		ob_start();
 		?>
-		<section class="iofxmlresults-modern alignwide" aria-label="<?php echo esc_attr( $title ); ?>">
+		<section class="iofxmlresults-modern alignwide" aria-label="<?php echo esc_attr( $title ); ?>"
+			data-compare="<?php esc_attr_e( 'Compare leg times', 'iofxmlresults' ); ?>"
+			data-competitor="<?php esc_attr_e( 'Competitor', 'iofxmlresults' ); ?>">
 			<?php if ( $publication ) : ?><iof-published-results><?php endif; ?>
 			<header class="iof-event-header">
 				<div><h2><?php echo esc_html( $title ); ?></h2>
@@ -170,6 +172,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		}
 		?>
 		<section class="iof-category" data-class-name="<?php echo esc_attr( $class['name'] ); ?>"<?php
+			if ( ! $fixed && $args['show_results'] ) { echo ' data-iof-order'; }
 			if ( isset( $class['diagram_group'] ) ) { printf( ' data-diagram-group="%d"', $class['diagram_group'] ); }
 		?>>
 			<h4><?php echo esc_html( $class['name'] ); ?> <span>(<?php echo count( $class['runners'] ); ?>)</span></h4>
@@ -236,22 +239,30 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 									}
 								}
 								?>
-								<?php self::cell( __( 'Punch order', 'iofxmlresults' ), $codes ? implode( ' → ', $codes ) : null ); ?>
+								<?php self::cell( __( 'Punch order', 'iofxmlresults' ), $codes ? implode( ', ', $codes ) : null ); ?>
 							<?php endif; ?>
 						<?php endif; ?>
 					</tr>
 					<?php if ( $args['show_splits'] ) : ?>
 						<tr class="iof-detail"><td colspan="<?php echo count( $columns ); ?>">
-							<?php if ( $radio && ! $xml_splits ) : ?>
-								<?php self::radio_details( $runner, $class['course_map'], $show_additional ); ?>
-							<?php else : ?>
-							<?php self::runner_splits( $runner, $fixed, $class['controls'] ?? array(), $show_additional ); ?>
-							<?php if ( ! empty( $runner['route_points'] ) ) : ?>
-								<div class="iofxmlresults-score-route-svg">
-									<?php echo self::render_score_route_svg( $runner['route_points'], $runner['name'], $class['course_map']['true_north'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<div class="iofxmlresults-score-splits-body">
+								<div class="iofxmlresults-score-splits-table-wrap">
+									<?php
+									if ( $radio && ! $xml_splits ) {
+										self::radio_details( $runner, $show_additional );
+									} else {
+										self::runner_splits( $runner, $fixed, $class['controls'] ?? array(), $show_additional );
+									}
+									?>
 								</div>
-							<?php endif; ?>
-							<?php endif; ?>
+								<?php if ( $radio && ! $xml_splits ) : ?>
+									<?php self::radio_route( $runner, $class['course_map'] ); ?>
+								<?php elseif ( ! empty( $runner['route_points'] ) ) : ?>
+									<div class="iofxmlresults-score-route-svg">
+										<?php echo self::render_score_route_svg( $runner['route_points'], $runner['name'], $class['course_map']['true_north'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+									</div>
+								<?php endif; ?>
+							</div>
 						</td></tr>
 					<?php endif; ?>
 				<?php endforeach; ?>
@@ -315,7 +326,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				$from = null === $leg['from_split'] ? $start : $runner['splits'][ $leg['from_split'] ]['code'];
 				$to   = null === $leg['to_split'] ? null : $runner['splits'][ $leg['to_split'] ];
 				if ( $show_additional || 'Additional' !== ( $to['status'] ?? '' ) ) {
-					$rows[] = array( $from, $to['code'] ?? $finish, $to['status'] ?? '–', $leg['seconds'], null === $to ? $runner['finish_cum'] : $to['time_sec'], $leg['rank'] );
+					$rows[] = array( $from, $to['code'] ?? $finish, $to['status'] ?? '–', $leg['seconds'], null === $to ? $runner['finish_cum'] : $to['time_sec'], $leg['rank'], '', serialize( array( null === $leg['from_split'] ? null : $from, $to['code'] ?? null ) ) );
 				}
 			}
 			// Missing XML records occupy no observed leg. Keep them visible without inventing a predecessor.
@@ -337,11 +348,11 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		}
 	}
 
-	private static function radio_details( array $runner, $map, $show_additional ) {
+	private static function radio_details( array $runner, $show_additional ) {
 		$rows = array();
 		foreach ( $runner['score_legs'] as $leg ) {
 			if ( $show_additional || ! $leg['extra'] ) {
-				$rows[] = array( $leg['from'], $leg['to'], $leg['status'] ?: '–', $leg['leg'], $leg['cum'], $leg['leg_rank'], $leg['phase'] );
+				$rows[] = array( $leg['from'], $leg['to'], $leg['status'] ?: '–', $leg['leg'], $leg['cum'], $leg['leg_rank'], $leg['phase'], $leg['key'] ?? false );
 			}
 		}
 		if ( $show_additional ) {
@@ -352,6 +363,9 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 			/* translators: %s: comma-separated list of missed controls */
 			echo '<p>' . esc_html( sprintf( __( 'Missing punches: %s', 'iofxmlresults' ), implode( ', ', $runner['missing_punches'] ) ) ) . '</p>';
 		}
+	}
+
+	private static function radio_route( array $runner, $map ) {
 		$points = array_filter( $runner['route_points'] );
 		if ( count( $points ) >= 2 ) {
 			echo '<figure class="iof-runner-route">' . self::render_score_route_svg( $runner['route_points'], $runner['name'], ! empty( $map['true_north'] ), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the SVG renderer.
@@ -376,7 +390,14 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 					$phase = $row[6];
 					echo '<tr class="iof-radio-phase"><th colspan="6" scope="row">' . esc_html( IOFXMLResults_Radio::phase_label( $phase ) ) . '</th></tr>';
 				}
-				?><tr><?php
+				// Compare only ranked legs within this class. Keep the original directed endpoints
+				// (including synthetic start/finish and radio roles) distinct from display labels.
+				$key = $row[7] ?? serialize( array( $row[0], $row[1] ) );
+				echo '<tr';
+				if ( false !== $key && $row[5] > 0 && ! in_array( $row[2], array( 'Additional', 'AP', 'Missing' ), true ) ) {
+					printf( ' data-iof-leg="%s"', esc_attr( md5( $key ) ) );
+				}
+				echo '>';
 				if ( ! $published ) {
 					$row[3] = self::time( $row[3] );
 					$row[4] = self::time( $row[4] );

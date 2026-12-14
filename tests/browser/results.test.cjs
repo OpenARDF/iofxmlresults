@@ -120,7 +120,7 @@ test('search, clear, original places, independent embeds and XML downloads', asy
   await fixed.fill('no such runner');
   assert.equal(await forest.getByText('No matching results.').isVisible(), true);
   await forest.getByRole('button', { name: 'Clear filter' }).click();
-  assert.equal(await forest.locator('[aria-expanded=false]').count(), 7);
+  assert.equal(await forest.locator('.iof-expand[aria-expanded=false]').count(), 7);
   const links = await page.getByRole('link', { name: 'Download XML file' }).all();
   assert.equal(links.length, 2);
   for (const [i, link] of links.entries()) {
@@ -225,6 +225,66 @@ test('Score-O scores, absent scores, ties and different leg positions', async t 
   assert.equal(await standing('Runner Fern').locator('td[data-label="Points"]').textContent(), '–');
   assert.match(await runner(page, 'Runner Fern').locator('xpath=ancestor::tr').innerText(), /DNS/);
   assert.equal(await page.getByText('Ideal time:').count(), 0);
+});
+
+test('Score-O searches whole directed pairs and compares ranked times even when filtered', async t => {
+  const page = await visit(t, 'score');
+  const search = page.locator('.iof-filter input');
+  const names = page.locator('.iof-expand:visible');
+  assert.equal(await page.locator('[data-label="Punch order"]').first().textContent(), '31, 42, 53, 64');
+  for (const term of ['31, 42', '31,42']) {
+    await search.fill(term);
+    assert.deepEqual(await names.allTextContents(), ['Runner Ash', 'Runner Birch', 'Runner Drift']);
+  }
+  await search.fill('1, 4');
+  assert.equal(await names.count(), 0);
+  await search.fill('42, 31');
+  assert.deepEqual(await names.allTextContents(), ['Runner Cedar']);
+  await search.fill('Runner Ash');
+  const splits = await detail(page, 'Runner Ash');
+  const rank = splits.locator('tbody tr').filter({ hasText: '42' }).first().locator('.iof-leg-place');
+  const popup = page.locator('.iof-leg-comparison');
+  await rank.hover();
+  await popup.waitFor();
+  assert.equal(await popup.locator('caption').textContent(), '31 → 42');
+  assert.deepEqual(await popup.locator('tbody tr').evaluateAll(rows => rows.map(row => Array.from(row.cells, c => c.textContent))),
+    [['1', 'Runner Ash', '1:00'], ['1', 'Runner Birch', '1:00'], ['3', 'Runner Drift', '1:15']]);
+  await page.mouse.move(0, 0);
+  await popup.waitFor({ state: 'hidden' });
+  await rank.press('Enter');
+  await popup.waitFor();
+  await page.keyboard.press('Escape');
+  await popup.waitFor({ state: 'hidden' });
+  assert.equal(await rank.getAttribute('aria-expanded'), 'false');
+});
+
+test('a leg comparison opens by touch, fits on a phone and closes on an outside tap', async t => {
+  const page = await visit(t, 'score', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const splits = await detail(page, 'Runner Ash', 'tap');
+  const button = splits.locator('tbody tr').filter({ hasText: '42' }).first().locator('.iof-leg-place');
+  await button.tap();
+  const popup = page.locator('.iof-leg-comparison');
+  await popup.waitFor();
+  const box = await popup.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844);
+  await page.touchscreen.tap(3, 3);
+  await popup.waitFor({ state: 'hidden' });
+});
+
+test('runner routes fit alongside splits on wide pages and stack on phones', async t => {
+  for (const [slug, name] of [['upstream-reversed', 'Runner Tango'], ['sprint-route', 'Crossed loops']]) {
+    const page = await visit(t, slug, { hasTouch: true });
+    const pane = await detail(page, name, 'tap');
+    const splits = pane.locator('.iof-leg-table');
+    const map = pane.getByRole('img', { name: 'Course route map for ' + name });
+    let box = await splits.boundingBox();
+    let route = await map.boundingBox();
+    assert.ok(route.x >= box.x + box.width && route.y < box.y + box.height, slug);
+    await page.setViewportSize({ width: 390, height: 844 });
+    box = await splits.boundingBox();
+    route = await map.boundingBox();
+    assert.ok(route.y >= box.y + box.height && route.x + route.width <= 391, slug);
+  }
 });
 
 test('warm-cache order selection and a per-class override', async t => {
@@ -399,6 +459,7 @@ test('absent, mismatched and malformed JSON keep the full XML display; editors s
   await canvas.locator('.iofxmlresults-publication-warning').waitFor({ timeout: 25000 });
   await page.keyboard.press('Escape');
   await canvas.locator('.iof-event-header h2').click();
+  await page.getByRole('button', { name: 'Radio-Oracle publication and event files', exact: true }).click();
   await page.getByRole('button', { name: 'Remove public results JSON' }).click();
   await canvas.locator('.iofxmlresults-publication-warning').waitFor({ state: 'detached' });
   const source = await fs.readFile(path.join(root, 'tests/fixtures/radio-eno-public.json'), 'utf8');
@@ -541,8 +602,11 @@ test('the editor can remove and reselect the CourseData attachment and change di
   await view.locator('figure svg').waitFor({ timeout: 25000 });
   await page.keyboard.press('Escape');
   await view.getByRole('heading').first().click();
-  await page.getByRole('button', { name: 'Course diagrams', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove CourseData XML' }).waitFor();
   const order = page.getByLabel('Organizer’s ideal radio orders');
+  assert.equal(await order.isVisible(), false);
+  await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+  await page.getByLabel('Class order overrides').waitFor();
   const caption = view.locator('figure figcaption');
   // The XML also declares 500 m and 12 m climb, but there are no terrain profiles for these edits.
   for (const [ids, length] of [['41 42 B', 667], ['42 41 B', 445]]) {
