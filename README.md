@@ -66,6 +66,8 @@ Choose any existing printable HTML, splits PDF, splits CSV and course-diagram im
 
 Set **Results presentation** to **Radio-O — detect discipline**, **Radio-O Classic**, **Radio-O Foxoring**, or **Radio-O Sprint**. A matching public results JSON supplies the published standings. Select the matching **CourseData XML** to draw individual routes in the expandable split details.
 
+For mixed events, choose **Radio-O — detect discipline** and **Detect order from XML**. The plugin checks each class separately. Without course or publication metadata, only competitor-selected classes with radio clues in the class or course name (Radio, ARDF, Foxoring, 2m or 80m) get radio standings. A band alone gives a generic Radio-O label. Fixed courses retain their comparisons and ordinary Score-O keeps its points. Choosing a specific radio discipline applies it to the whole block.
+
 **Route order** includes recorded spectator (**Sp**) and beacon (**B**) punches. In Sprint it also shows timed visits to foxes on the other loop. Those visits stay marked as additional in the splits and score only when the fox is punched during its assigned loop. Route lines use the phase of the actual visit. Unrelated controls stay in the splits, while unmapped course controls leave gaps in the route diagram.
 
 ### 3. Shortcode

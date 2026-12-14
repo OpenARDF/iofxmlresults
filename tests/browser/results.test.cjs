@@ -143,6 +143,19 @@ test('phone radio routes, class-local places and viewport containment', async t 
   await screenshot(page, 'radio-phone', runner(view, 'Long Runner 1'));
 });
 
+test('radio detection keeps fixed comparisons and separates extra punches in a mixed block', async t => {
+  const page = await visit(t, 'mixed-radio');
+  const view = region(page, 'Club Radio-O and Foot-O');
+  assert.deepEqual(await view.locator('[data-label="Foxes scored"]').allTextContents(), ['2', '2']);
+  assert.equal(await view.locator('[data-class-name="Sprint"] .iof-comparison').count(), 1);
+  assert.equal(await view.locator('[data-class-name="Score-O"] .iof-score').first().textContent(), 'Net 20');
+  const splits = await detail(view, 'Loops');
+  // SI-Droid can append an earlier duplicate at the end of the XML.
+  const finish = splits.getByRole('row').filter({ hasText: 'Finish' });
+  assert.deepEqual((await finish.getByRole('cell').allTextContents()).slice(0, 5), ['99', 'Finish', '–', '0:10', '3:20']);
+  assert.equal(await splits.getByRole('row').filter({ hasText: 'Additional' }).count(), 1);
+});
+
 test('Sprint block and legacy shortcode show both wrong-loop punches and one scored fox', async t => {
   for (const slug of ['sprint-route', 'sprint-route-shortcode']) {
     const page = await visit(t, slug, { viewport: { width: 390, height: 844 } });

@@ -6,7 +6,39 @@ require_once dirname( __DIR__ ) . '/includes/class-iofxmlresults-course-data.php
 require_once dirname( __DIR__ ) . '/includes/class-iofxmlresults-publication.php';
 require_once __DIR__ . '/fixtures/radio-sprint.php';
 
+/** A radio setting must still let other classes use the ordinary XML paths. */
+function check_mixed_radio_detection() {
+	$data = IOFXMLResults_Parser::parse_file( __DIR__ . '/fixtures/mixed-radio.xml' );
+	$args = array( 'layout' => 'modern', 'radio_presentation' => 'radio' );
+	$html = IOFXMLResults_Renderer::render( $data, $args );
+	assert_same( 1, substr_count( $html, 'class="iof-comparison ' ), 'Foot Sprint keeps its fixed comparison in a mixed event' );
+	assert_same( 2, substr_count( $html, 'data-label="Foxes scored">2<' ), 'Only the two radio classes use the SI-Droid fox totals' );
+	assert_contains( '>Radio-O Sprint</p>', $html, 'The course name identifies Radio Sprint even when the class name is generic' );
+	assert_contains( '>Net 20</span>', $html, 'Ordinary Score-O keeps its own score and penalty' );
+	assert_contains( 'data-label="Route order">171, 121, 142, 99<', $html, 'The extra punch is separate from the scored route' );
+	assert_contains( 'data-label="Status">Additional</td>', $html, 'The extra punch remains in the details' );
+	assert_contains( 'data-label="From">99</td><td data-label="Control">Finish</td>', $html, 'An appended duplicate cannot displace the final control' );
+	$radio = $data['classes'][0];
+	$radio['name'] = '2m Classic';
+	assert_same( 'classic', IOFXMLResults_Radio::class_format( 'radio', null, array(), $radio ), 'An any-order band label can identify a named discipline' );
+	foreach ( array( '12m', 'Sprint', '2m Score-O', 'Open' ) as $name ) {
+		$radio['name'] = $name;
+		assert_same( '', IOFXMLResults_Radio::class_format( 'radio', null, array(), $radio ), $name . ' does not identify a radio class' );
+	}
+	$pair = $radio['runners'][0]['scores'];
+	$pair[1]['value'] = '1';
+	assert_same( 1, IOFXMLResults_Radio::xml_points( $pair, true ), 'A valid SI-Droid penalty reduces the fox total' );
+	assert_same( null, IOFXMLResults_Radio::xml_points( $pair, false ), 'Another exporter may use Score and Penalty differently' );
+	$pair[1]['value'] = '3';
+	assert_same( null, IOFXMLResults_Radio::xml_points( $pair, true ), 'A penalty larger than the score cannot yield a fox total' );
+	$standard = IOFXMLResults_Renderer::render( $data, array( 'layout' => 'modern' ) );
+	assert_same( false, strpos( $standard, 'Foxes scored' ), 'Class names alone do not opt a standard block into radio presentation' );
+	$fixed = IOFXMLResults_Parser::parse_file( __DIR__ . '/fixtures/mixed-radio.xml', array( 0 => 'fixed' ) );
+	assert_same( 2, substr_count( IOFXMLResults_Renderer::render( $fixed, $args ), 'class="iof-comparison ' ), 'A fixed class override takes priority over a band label' );
+}
+
 function check_radio_routes() {
+	check_mixed_radio_detection();
 	$entries = radio_crossed_loops() + array(
 		'Retired' => array( 'DidNotFinish', 30, array( array( '31', 19 ), array( '70', null, 'Missing' ), array( '99', null, 'Missing' ) ) ),
 		'Off-course punch' => array( 'OK', 100, array( array( '31', 10 ), array( '70', 20 ), array( '67', 40, 'Additional' ), array( '51', 75 ), array( '99', 90 ) ) ),
@@ -35,6 +67,9 @@ function check_radio_routes() {
 	$score_args = array( 'layout' => 'modern', 'radio_presentation' => 'auto',
 		'radio_courses' => IOFXMLResults_Course_Data::radio_courses( $score_course, $xml, true ) );
 	assert_same( false, strpos( IOFXMLResults_Renderer::render( $xml, $score_args ), 'Foxes scored' ), 'A beacon label does not opt a course with control point values into radio styling' );
+
+	$score_args['radio_presentation'] = 'radio';
+	assert_same( false, strpos( IOFXMLResults_Renderer::render( $xml, $score_args ), 'Foxes scored' ), 'Radio detection respects assigned control points even with beacon roles' );
 
 	// Compare SVG vertices to the emitted marker positions instead of hard-coding the projection scale.
 	preg_match( '/<svg\b[^>]*aria-label="Course route map for Crossed loops"[^>]*>.*?<\/svg>/s', $html, $match );

@@ -54,8 +54,49 @@ class IOFXMLResults_Radio {
 		return is_string( $format ) ? ( array( 'CLASSIC' => 'classic', 'FOXORING' => 'foxoring', 'SPRINT' => 'sprint' )[ $format ] ?? '' ) : '';
 	}
 
+	/** Resolve each class independently. Explicit disciplines apply to the entire block. */
+	public static function class_format( $presentation, $publication, array $course, array $class ) {
+		if ( 'auto' !== $presentation && 'radio' !== $presentation ) {
+			return $presentation;
+		}
+		$published = self::format( $publication );
+		if ( '' !== $published ) {
+			return $published;
+		}
+		// Per-control points identify Score-O even when a control is named Beacon.
+		if ( ! empty( $course['scored_course'] ) ) {
+			return '';
+		}
+		$roles = array_column( $course['visits'] ?? array(), 'role' );
+		if ( in_array( 'FinishBeacon', $roles, true ) ) {
+			return in_array( 'SpectatorBeacon', $roles, true ) ? 'sprint' : 'radio';
+		}
+
+		// Only the editor's radio detection option permits a name hint. The event
+		// name, exporter, arbitrary scores and the word Sprint alone are ambiguous.
+		if ( 'radio' !== $presentation || 'any' !== $class['course_order'] ) {
+			return '';
+		}
+		$name = self::label( $class['name'] . ' ' . ( $class['course_name'] ?? '' ) );
+		if ( preg_match( '/\bSCOREO?\b/', $name ) || ! preg_match( '/\b(?:RADIO|ARDF|FOXORING|(?:80|2)M)\b/', $name ) ) {
+			return '';
+		}
+		if ( preg_match( '/\b(SPRINT|FOXORING|CLASSIC)\b/', $name, $match ) ) {
+			return strtolower( $match[1] );
+		}
+		return 'radio';
+	}
+
+	/** Only interpret a Score/Penalty pair as a fox total for a known exporter. */
+	public static function xml_points( array $scores, $si_droid ) {
+		if ( 1 === count( $scores ) && in_array( strtolower( $scores[0]['type'] ?? '' ), array( '', 'score', 'points' ), true ) ) {
+			return self::integer( $scores[0]['value'] );
+		}
+		return $si_droid ? IOFXMLResults_Parser::si_droid_net( $scores ) : null;
+	}
+
 	/** Adapt the common XML records without changing fixed-order or Score-O parsing. */
-	private static function xml_runners( array $runners ) {
+	private static function xml_runners( array $runners, $si_droid ) {
 		foreach ( $runners as &$runner ) {
 			$runner['observations'] = array();
 			foreach ( $runner['splits'] as $split ) {
@@ -65,13 +106,7 @@ class IOFXMLResults_Radio {
 				);
 			}
 			$runner['finished'] = null !== $runner['finish_cum'];
-			$runner['points'] = null;
-			if ( 1 === count( $runner['scores'] ) ) {
-				$score = $runner['scores'][0];
-				if ( in_array( strtolower( $score['type'] ?? '' ), array( '', 'score', 'points' ), true ) ) {
-					$runner['points'] = self::integer( $score['value'] );
-				}
-			}
+			$runner['points'] = self::xml_points( $runner['scores'], $si_droid );
 		}
 		unset( $runner );
 		return $runners;
@@ -147,8 +182,8 @@ class IOFXMLResults_Radio {
 		return (int) $parts[1] * 3600 + (int) $parts[2] * 60 + (int) $parts[3];
 	}
 
-	public static function build( $name, $format, array $course, array $runners, $publication = null ) {
-		$runners = null === $publication ? self::xml_runners( $runners ) : self::published_runners( $publication, $course, $format );
+	public static function build( $name, $format, array $course, array $runners, $publication = null, $si_droid = false ) {
+		$runners = null === $publication ? self::xml_runners( $runners, $si_droid ) : self::published_runners( $publication, $course, $format );
 
 		$allowed = $course['visits'] ?? array();
 		$roles = array_column( $allowed, 'role', 'code' );

@@ -15,6 +15,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		if ( ! $args['show_splits'] && ! $args['show_results'] ) {
 			return '';
 		}
+		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
 		$publication = $args['publication'] ?? null;
 		$classes = $publication ? array_map( array( self::class, 'published_category' ), $publication->categories ) : $data['classes'];
 		if ( ! empty( $args['radio_presentation'] ) ) {
@@ -22,20 +23,17 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				$category = $publication->categories[ $i ] ?? null;
 				$index = $category ? IOFXMLResults_Publication::class_index( $category, $data['classes'] ) : $i;
 				$course = $args['radio_courses'][ $index ] ?? array();
-				$format = $args['radio_presentation'];
-				if ( 'auto' === $format || 'radio' === $format ) {
-					$roles = array_column( $course['visits'] ?? array(), 'role' );
-					$format = IOFXMLResults_Radio::format( $publication );
-					// An assigned point value is stronger evidence of Score-O than a control name is of radio-O.
-					if ( '' === $format && empty( $course['scored_course'] ) && in_array( 'FinishBeacon', $roles, true ) ) {
-						$format = in_array( 'SpectatorBeacon', $roles, true ) ? 'sprint' : 'radio';
-					}
-					if ( '' === $format && 'radio' === $args['radio_presentation'] ) {
-						$format = 'radio';
-					}
+				$format = IOFXMLResults_Radio::class_format( $args['radio_presentation'], $publication, $course, $class );
+				if ( '' === $format ) {
+					continue;
 				}
-				if ( '' !== $format ) {
-					$class = array_replace( $class, IOFXMLResults_Radio::build( $class['name'], $format, $course, $class['runners'], $category->results ?? null ) );
+				// A scored ResultList already has directed legs, separate extra punches and
+				// exported places. Without a course, rebuilding them would guess control roles.
+				if ( ! $publication && empty( $course['visits'] ) && ! empty( $class['is_score'] ) ) {
+					$class['radio_format'] = $format;
+					$class['use_xml_splits'] = true;
+				} else {
+					$class = array_replace( $class, IOFXMLResults_Radio::build( $class['name'], $format, $course, $class['runners'], $category->results ?? null, $si_droid ) );
 				}
 			}
 			unset( $class );
@@ -50,7 +48,6 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		}
 		$count   = array_sum( array_map( 'count', array_column( $classes, 'runners' ) ) );
 		$title   = $data['event_name'];
-		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
 		ob_start();
 		?>
 		<section class="iofxmlresults-modern alignwide" aria-label="<?php echo esc_attr( $title ); ?>">
@@ -148,6 +145,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 
 	private static function category( array $class, array $args, $si_droid ) {
 		$radio = isset( $class['radio_format'] );
+		$xml_splits = ! empty( $class['use_xml_splits'] );
 		$fixed = ! $radio && 'fixed' === $class['course_order'];
 		$show_additional = $args['show_additional'];
 		// The publication defines a points column. XML supplies one only for classes with scores.
@@ -204,7 +202,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 							<?php if ( $published ) : ?>
 								<?php self::cell( $points_label, $runner['published']->points ); ?>
 							<?php elseif ( $radio ) : ?>
-								<?php self::cell( $points_label, $runner['points'] ); ?>
+								<?php self::cell( $points_label, $xml_splits ? IOFXMLResults_Radio::xml_points( $runner['scores'], $si_droid ) : $runner['points'] ); ?>
 							<?php elseif ( $has_scores ) : ?>
 								<td data-label="<?php esc_attr_e( 'Points', 'iofxmlresults' ); ?>"><?php
 								if ( ! $runner['scores'] ) {
@@ -239,7 +237,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 					</tr>
 					<?php if ( $args['show_splits'] ) : ?>
 						<tr class="iof-detail"><td colspan="<?php echo count( $columns ); ?>">
-							<?php if ( $radio ) : ?>
+							<?php if ( $radio && ! $xml_splits ) : ?>
 								<?php self::radio_details( $runner, $class['course_map'], $show_additional ); ?>
 							<?php else : ?>
 							<?php self::runner_splits( $runner, $fixed, $class['controls'] ?? array(), $show_additional ); ?>
@@ -262,24 +260,11 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		<?php
 	}
 
-	/**
-	 * SI-Droid's native standings subtract Penalty from Score. Keep both source
-	 * fields. Other exporters can use the same labels with different meanings.
-	 */
+	/** Keep both SI-Droid source fields alongside a verified net score. */
 	private static function display_scores( array $scores, $si_droid ) {
-		if ( ! $si_droid || 2 !== count( $scores ) ) {
-			return $scores;
-		}
-		$values = array_column( $scores, 'value', 'type' );
-		if ( ! isset( $values['Score'], $values['Penalty'] ) ) {
-			return $scores;
-		}
-		$options = array( 'options' => array( 'min_range' => 0 ) );
-		$gross   = filter_var( $values['Score'], FILTER_VALIDATE_INT, $options );
-		$penalty = filter_var( $values['Penalty'], FILTER_VALIDATE_INT, $options );
-		// Outside the verified scoring convention, leave the original fields visible.
-		if ( false !== $gross && false !== $penalty && $penalty <= $gross ) {
-			array_unshift( $scores, array( 'type' => __( 'Net', 'iofxmlresults' ), 'value' => $gross - $penalty ) );
+		$net = $si_droid ? IOFXMLResults_Parser::si_droid_net( $scores ) : null;
+		if ( null !== $net ) {
+			array_unshift( $scores, array( 'type' => __( 'Net', 'iofxmlresults' ), 'value' => $net ) );
 		}
 		return $scores;
 	}

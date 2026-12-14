@@ -12,6 +12,7 @@ $radio = browser_fixture( 'radio-eno.xml' );
 $score = browser_fixture( 'score-o.xml' );
 results_page( 'fixed', results_block( $fixed ) );
 results_page( 'radio', results_block( $radio, array( 'courseOrder' => 'any' ) ) );
+results_page( 'mixed-radio', results_block( browser_fixture( 'mixed-radio.xml' ), array( 'presentation' => 'radio' ) ) );
 results_page( 'both', results_block( $fixed ) . "\n" . '[iofxmlresults id="' . $radio . '" layout="modern" course_order="any"]' );
 results_page( 'score', '[iofxmlresults id="' . $score . '" layout="modern" course_order="any"]' );
 results_page( 'mixed', results_block( $fixed, array( 'courseOrder' => 'any', 'classOrders' => '2=fixed' ) ) );

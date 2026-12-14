@@ -661,6 +661,27 @@ class IOFXMLResults_Parser {
 		return $best_course;
 	}
 
+	/**
+	 * SI-Droid subtracts Penalty from Score. Other exporters may use the
+	 * same labels with different meanings. Only accept a verified pair.
+	 */
+	public static function si_droid_net( array $scores ) {
+		if ( 2 !== count( $scores ) ) {
+			return null;
+		}
+		$values = array_column( $scores, 'value', 'type' );
+		if ( ! isset( $values['Score'], $values['Penalty'] ) ) {
+			return null;
+		}
+		$options = array( 'options' => array( 'min_range' => 0 ) );
+		$gross   = filter_var( $values['Score'], FILTER_VALIDATE_INT, $options );
+		$penalty = filter_var( $values['Penalty'], FILTER_VALIDATE_INT, $options );
+		if ( false !== $gross && false !== $penalty && $penalty <= $gross ) {
+			return $gross - $penalty;
+		}
+		return null;
+	}
+
 	/** Recognize scoring without interpreting rank and arbitrary exporter fields as points. */
 	private static function score_values( array $scores ) {
 		$values = array( 'score' => null, 'penalty' => null, 'points' => null );

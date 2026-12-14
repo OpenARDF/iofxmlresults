@@ -41,7 +41,9 @@ The controls for an event live **on its results block in the page editor**. Each
 
 **Show Results Tables** and **Show Split Times Tables** both start on. You can publish standings alone or splits alone. Leave at least one on to display course diagrams. In the searchable layout, **Clear filter** brings everyone back with their original places. Visitors can use the runner-name buttons with a keyboard. With JavaScript disabled, the selected tables and split details are already present on the page.
 
-For a mixed event, choose the most common **Course order**, then enter the exceptions in **Class order overrides**. For example, with **Fixed order** selected, `2=any, 3=any` gives the second and third classes competitor-selected order. Count the `<ClassResult>` entries from **1** in the original results XML. Use that numbering for every “by class” field, even if a separate publication displays categories in a different order.
+For a mixed foot-O and radio-O event, start with **Searchable results**, **Radio-O — detect discipline** and **Detect order from XML**. Check the headings for each class. For example, with just a results file, Blue can keep its fixed comparison while scored classes named **80m 3** and **Radio Sprint** show radio standings. **Sprint** alone could be a foot race. Without course information, the plugin shows the recorded control codes and lists extra punches separately. It cannot identify the Sprint loops or draw the route from those codes alone.
+
+If the XML leaves course order unclear, choose the most common **Course order**, then enter the exceptions in **Class order overrides**. For example, with **Fixed order** selected, `2=any, 3=any` gives the second and third classes competitor-selected order. Count the `<ClassResult>` entries from **1** in the original results XML. Use that numbering for every “by class” field, even if a separate publication displays categories in a different order.
 
 ### Reading the numbers
 
