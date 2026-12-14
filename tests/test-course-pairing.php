@@ -1,6 +1,39 @@
 <?php
+/** Every finisher can punch the same unrelated station without it being on their course. */
+function check_unmarked_extras() {
+	$course = file_get_contents( __DIR__ . '/fixtures/course-diagrams.xml' );
+	// Both competitors visit 67 without an Additional flag. Only one visits 76.
+	$extra = radio_fixture_results( array(
+		'First' => array( 'OK', 80, array( array( '41', 10 ), array( '67', 20 ), array( '76', 30 ), array( '42', 40 ), array( 'B', 70 ) ) ),
+		'Second' => array( 'OK', 90, array( array( '42', 10 ), array( '67', 20 ), array( '41', 50 ), array( 'B', 80 ) ) ),
+	) );
+	$extra = str_replace( array( 'Radio fixture', 'Medium' ), array( 'Eno 2m practice (review fixture)', 'Long' ), $extra );
+	$paired = IOFXMLResults_Parser::parse_xml_strings( array( $extra, $course ) );
+	$plain = IOFXMLResults_Parser::parse_xml_string( $extra );
+	$maps = IOFXMLResults_Course_Data::diagrams( $course, $paired, array() );
+	assert_same( false, isset( $paired['course_issues'][0] ), 'Shared extra punches do not invalidate a fully visited any-order course' );
+	assert_same( array( 'S', '42', '41', 'B', 'F' ), array_column( $maps[0]['visits'] ?? array(), 'id' ), 'The course overview has only assigned visits' );
+	assert_same( $maps, IOFXMLResults_Course_Data::diagrams( $course, $plain, array() ), 'Diagram-only attachments handle the same unmarked extras' );
+	$courses = IOFXMLResults_Course_Data::radio_courses( $course, $paired, true );
+	$course_data = $courses[0] ?? array();
+	$entries = $paired['classes'][0]['runners'];
+	$built = IOFXMLResults_Radio::build( 'Long', 'classic', $course_data, $entries );
+	foreach ( $built['runners'] as $index => $runner ) {
+		assert_same( 2, $runner['points'], 'Only assigned foxes score for ' . $runner['name'] );
+		assert_same( 2 - $index, count( array_filter( array_column( $runner['score_legs'], 'extra' ) ) ), 'The splits retain off-course visits' );
+		assert_same( 5, count( $runner['route_points'] ), 'There are no gaps at the extra punches' );
+		$foxes = $index ? array( 'Fox B', 'Fox A' ) : array( 'Fox A', 'Fox B' );
+		assert_same( array_merge( array( 'Start' ), $foxes, array( 'Finish Beacon', 'Finish' ) ), array_column( $runner['route_points'], 'code' ), 'Only mapped visits appear in recorded order' );
+	}
+	// A Sprint export can lack loop metadata. An unknown station is still off course.
+	$sprint = IOFXMLResults_Radio::build( 'Long', 'sprint', $course_data, $entries );
+	assert_same( 5, count( $sprint['runners'][0]['route_points'] ), 'Unassigned controls cannot split a Sprint route into segments' );
+	assert_same( 2, count( array_filter( array_column( $sprint['runners'][0]['score_legs'], 'extra' ) ) ), 'Off-course punches remain additional without loop metadata' );
+}
+
 /** Synthetic mixed event. No participant records from the club are needed. */
 function check_course_pairing() {
+	check_unmarked_extras();
 	$results = file_get_contents( __DIR__ . '/fixtures/mixed-radio.xml' );
 	$courses = file_get_contents( __DIR__ . '/fixtures/mixed-courses.xml' );
 	$plain = IOFXMLResults_Parser::parse_xml_string( $results );

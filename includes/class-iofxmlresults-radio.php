@@ -326,11 +326,12 @@ class IOFXMLResults_Radio {
 			}
 			$key = array( $role, $phase, $code );
 			$fox_loop = $loops[ $code ] ?? null;
-			$valid_fox = 'Fox' === $role && '' === $punch['status'] && ! isset( $seen[ $code ] ) &&
-				( ! $allowed || isset( $allowed[ $code ] ) ) &&
+			$off_course = $allowed && ! isset( $allowed[ $code ] );
+			$valid_fox = 'Fox' === $role && '' === $punch['status'] && ! isset( $seen[ $code ] ) && ! $off_course &&
 				( ! $sprint || ( null !== $transition && $fox_loop === $phase ) );
-			// For incomplete sprint metadata the exported punches remain visible; their loop is unknown.
-			$extra = 'Additional' === $punch['status'] || ( 'Fox' === $role && ! $valid_fox && ( ! $sprint || null !== $transition ) );
+			// Missing Sprint loop assignments leave the phase unknown, but the
+			// course can still identify stray visits without an Additional flag.
+			$extra = $off_course || 'Additional' === $punch['status'] || ( 'Fox' === $role && ! $valid_fox && ( ! $sprint || null !== $transition ) );
 			if ( $index === $transition || $index === $boundary ) {
 				$extra = false;
 			}
@@ -368,7 +369,7 @@ class IOFXMLResults_Radio {
 				'key' => ! $extra && $from_valid && $leg > 0 && $from_key !== $key ? serialize( array( $from_key, $key ) ) : null,
 			);
 			// Skip off-course punches here while keeping gaps for unmapped course controls.
-			if ( null !== $map && ( ! $extra || isset( $allowed[ $code ] ) ) ) {
+			if ( null !== $map && ! $off_course ) {
 				$runner['route_points'][] = self::point( $map['controls'][ $code ] ?? null, 'control', $label, $phase );
 			}
 			$from = $label;

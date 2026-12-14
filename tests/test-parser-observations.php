@@ -109,10 +109,10 @@ function check_parser_cache( array $data ) {
 	$wpdb->json = '{"event_name":"Cached event","event_date":"","classes":[]}';
 	assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'Legacy cache row triggers a reparse from XML' );
 	$previous_format = $data;
-	foreach ( array( 2, 3, 4, 5, 6 ) as $format ) {
+	foreach ( range( 2, IOFXMLResults_Parser::DATA_FORMAT - 1 ) as $format ) {
 		$previous_format['data_format'] = $format;
 		$wpdb->json = json_encode( $previous_format );
-		assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), "Format $format must rebuild its cached leg places" );
+		assert_same( null, IOFXMLResults_DB::get_cached_data( 'test.xml' ), "Format $format must rebuild its cached course checks and leg places" );
 	}
 	$wpdb->json = json_encode( $data );
 	assert_same( $data, IOFXMLResults_DB::get_cached_data( 'test.xml' ), 'All new fixed-order fields survive a warm cache read' );

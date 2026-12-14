@@ -120,11 +120,13 @@ class IOFXMLResults_Course_Data {
 			$common = null === $common ? $extra : array_intersect( $common, $extra );
 			$complete = $complete || count( $codes ) === $next;
 		}
-		// A lone extra on a complete prescribed course may be an individual mistake.
-		// A conflicting published count or consistent extra visits corroborate a change.
+		// Some exports leave stray punches unmarked, even when everyone visited the
+		// same stray station. Accept an any-order course if all its controls were
+		// visited across the class or one runner used only assigned controls.
+		$unused = array_diff( $codes, array_keys( $observed ) );
 		$declared = (int) $class['number_of_controls'];
 		$wrong_count = ! $free && $declared && $declared !== count( $codes );
-		$compatible = $free ? $consistent : $complete && ( ! $common || 1 === $count );
+		$compatible = $free ? ( $consistent || ! $unused ) : $complete && ( ! $common || 1 === $count );
 		if ( ! $wrong_count && ( ! $count || $compatible ) ) {
 			return '';
 		}
@@ -136,7 +138,6 @@ class IOFXMLResults_Course_Data {
 			/* translators: %s: list of control codes. */
 			$details[] = sprintf( __( 'The course omits recorded controls %s.', 'iofxmlresults' ), implode( ', ', array_unique( $common ) ) );
 		}
-		$unused = array_diff( $codes, array_keys( $observed ) );
 		if ( $unused && $count ) {
 			/* translators: %s: list of control codes. */
 			$details[] = sprintf( __( 'The recorded splits have no corresponding entry for %s.', 'iofxmlresults' ), implode( ', ', array_unique( $unused ) ) );

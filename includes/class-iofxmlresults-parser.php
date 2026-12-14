@@ -14,7 +14,7 @@ require_once __DIR__ . '/class-iofxmlresults-course-data.php';
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 10;
+	const DATA_FORMAT = 11;
 	const IOF_XMLNS = 'http://www.orienteering.org/datastandard/3.0';
 
 	/**
