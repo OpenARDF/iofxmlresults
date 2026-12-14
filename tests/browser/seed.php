@@ -12,7 +12,17 @@ $radio = browser_fixture( 'radio-eno.xml' );
 $score = browser_fixture( 'score-o.xml' );
 results_page( 'fixed', results_block( $fixed ) );
 results_page( 'radio', results_block( $radio, array( 'courseOrder' => 'any' ) ) );
-results_page( 'mixed-radio', results_block( browser_fixture( 'mixed-radio.xml' ), array( 'presentation' => 'radio' ) ) );
+$mixed = browser_fixture( 'mixed-radio.xml' );
+results_page( 'mixed-radio', results_block( $mixed, array( 'presentation' => 'radio' ) ) );
+$pair_xml = file_get_contents( __DIR__ . '/../fixtures/mixed-courses.xml' );
+$pair_id = browser_fixture( 'mixed-courses.xml', $pair_xml );
+$other_id = browser_fixture( 'other.xml', str_replace( 'Club Radio-O and Foot-O', 'Other &lt;b&gt;event&lt;/b&gt;', $pair_xml ) );
+results_page( 'checked-pair', results_block( $mixed, array( 'courseAttachmentId' => $pair_id, 'presentation' => 'radio' ) ) );
+results_page( 'wrong-pair', sprintf( '[iofxmlresults id="%d" course_id="%d" presentation="radio"]', $other_id, $mixed ) );
+results_page( 'legacy-pair', results_block( $mixed, array( 'courseDataId' => $pair_id, 'presentation' => 'radio' ) ) );
+$choices = '1=score, 2=fixed, 3=sprint, 4=classic';
+results_page( 'per-class', results_block( $mixed, array( 'presentation' => 'radio', 'classPresentations' => $choices ) ) .
+	"\n" . sprintf( '[iofxmlresults id="%d" layout="modern" class_presentations="%s"]', $mixed, $choices ) );
 results_page( 'both', results_block( $fixed ) . "\n" . '[iofxmlresults id="' . $radio . '" layout="modern" course_order="any"]' );
 results_page( 'score', '[iofxmlresults id="' . $score . '" layout="modern" course_order="any"]' );
 results_page( 'mixed', results_block( $fixed, array( 'courseOrder' => 'any', 'classOrders' => '2=fixed' ) ) );

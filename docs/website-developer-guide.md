@@ -45,6 +45,8 @@ For a mixed foot-O and radio-O event, start with **Searchable results**, **Radio
 
 If the XML leaves course order unclear, choose the most common **Course order**, then enter the exceptions in **Class order overrides**. For example, with **Fixed order** selected, `2=any, 3=any` gives the second and third classes competitor-selected order. Count the `<ClassResult>` entries from **1** in the original results XML. Use that numbering for every “by class” field, even if a separate publication displays categories in a different order.
 
+To change a class heading and its results format, use **Class results presentation overrides**. Enter `1=classic, 2=fixed, 3=score, 4=sprint` to show Radio-O Classic, a fixed course, Score-O and Radio-O Sprint in that order. You can also use `foxoring` or `radio`. A matching Radio-Oracle publication supplies its own standings. Change overview diagrams separately under **Course diagrams**.
+
 ### Reading the numbers
 
 - A **punch** records a visit to a control. A **leg time** covers the trip from one control to the next. A **cumulative time** is the elapsed time from the start. A blank or dash can mean the export lacks the information needed to time or rank that leg.
@@ -63,6 +65,8 @@ If the XML leaves course order unclear, choose the most common **Course order**,
 | **Regular orienteering** | Lines join prescribed visits in order. Free-order visits are left unconnected. The caption uses the exported length and climb when supplied. For a determined route without an exported length, it can calculate a **Straight-line length**. |
 | **Radio orienteering** | Lines show the ideal transmitter order through the assigned controls. Fixed checkpoints, such as a spectator control or Finish Beacon, stay in their prescribed positions. The caption lists the route and its horizontal length in meters, plus climb and effective length when available. |
 | **Score-O** | The start, finish and controls appear with their exported point values where available. Controls stand alone. Each competitor chooses a route, so the diagram has no connecting lines or course-wide distance. |
+
+If you see **CourseData checks**, compare the two event names, IDs and start dates first. An event mismatch means the plugin ignores the entire course file. For the same event, check the listed classes and codes against the courses people actually ran. A missing or conflicting course leaves that class on the original results and splits. Other classes can still use their matched courses. Only editors see these messages. Ask for corrected exports before adding missing codes or changing course names.
 
 **What the course setter needs to export.** The event names must match. Where both exports provide them, event IDs and scheduled starts must agree. Each results class needs one identifiable course, through a course name, ID or class assignment. A multi-race file needs an unambiguous race number. The course needs a start, finish and latitude and longitude for every assigned visit. A missing beacon position, duplicate control ID or choice of alternative controls can prevent that course from being drawn. Other complete courses can still appear.
 
@@ -84,7 +88,7 @@ Download and unzip the practice files on your computer. The same folder contains
 
 1. In **Media → Add New**, upload `radio-eno.xml` (the Eno 2m practice results) and `course-diagrams.xml` (the East course).
 2. Add the results block to a draft. Select `radio-eno.xml` as the results file. Choose **Searchable results → Competitor-selected order**. You should see **10 entrants**.
-3. Under **Course diagrams**, select `course-diagrams.xml` and choose **Radio orienteering**. Leave the ideal order empty. The **Long** class gets a diagram labeled **East**, the course assigned to that class. Its automatic order is **S → Fox B → Fox A → Finish Beacon → F**, with a horizontal length of **445 m**. The example defines a course for Long only.
+3. Under **Course diagrams**, select `course-diagrams.xml` and choose **Radio orienteering**. Leave the ideal order empty. The **Long** class gets a diagram labeled **East**, the course assigned to that class. Its automatic order is **S → Fox B → Fox A → Finish Beacon → F**, with a horizontal length of **445 m**. The example defines a course for Long only. Editors will see missing-course notices for Medium and Short.
 4. Enter `1=41 42 B` under **Organizer’s ideal radio orders**. The caption changes to **S → Fox A → Fox B → Finish Beacon → F**, **667 m**. All five points in this sample lie on one straight line, so read the caption to see the backtracking. The file supplies one overall climb and no terrain profiles for this edited route. Clearing the field restores the 445 m route.
 
    ![WordPress block editor showing the East course caption at 667 m and the Organizer’s ideal radio orders field set to 1=41 42 B.](images/radio-order-panel.png)

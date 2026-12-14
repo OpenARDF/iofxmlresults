@@ -44,6 +44,7 @@
 			layout: { type: 'string', default: 'classic' },
 			courseOrder: { type: 'string', default: 'auto' },
 			classOrders: { type: 'string', default: '' },
+			classPresentations: { type: 'string', default: '' },
 			courseDataId: { type: 'number', default: 0 },
 			courseAttachmentId: { type: 'number', default: 0 },
 			courseFileUrl: { type: 'string', default: '' },
@@ -86,7 +87,7 @@
 			var attributes = props.attributes;
 			var blockProps = useBlockProps();
 
-			var emptyFiles = { courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, radioPublicationId: 0, radioPublicationName: '', printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
+			var emptyFiles = { classPresentations: '', courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, radioPublicationId: 0, radioPublicationName: '', printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
 			var courseId = attributes.courseAttachmentId || attributes.courseDataId;
 			function onSelectCourse( id ) {
 				props.setAttributes( { courseDataId: 0, courseAttachmentId: id, courseFileUrl: '', courseFileName: '' } );
@@ -204,6 +205,11 @@
 						label: __( 'Class order overrides', 'iofxmlresults' ), value: attributes.classOrders,
 						help: __( 'Number classes in XML order, starting at 1. Example: 2=any, 3=fixed', 'iofxmlresults' ),
 						onChange: function ( classOrders ) { props.setAttributes( { classOrders: classOrders } ); }
+					} ),
+					( attributes.layout === 'modern' || radio ) && el( components.TextControl, {
+						label: __( 'Class results presentation overrides', 'iofxmlresults' ), value: attributes.classPresentations,
+						help: __( 'Number classes in XML order. Use fixed, score, radio, classic, foxoring or sprint. Example: 1=classic, 3=score, 9=sprint. Diagram settings are separate.', 'iofxmlresults' ),
+						onChange: function ( classPresentations ) { props.setAttributes( { classPresentations: classPresentations } ); }
 					} ),
 					el( ToggleControl, {
 						label: __( 'Show Results Tables', 'iofxmlresults' ),

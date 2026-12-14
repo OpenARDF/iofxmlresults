@@ -9,10 +9,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-iofxmlresults-course-data.php';
+
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 9;
+	const DATA_FORMAT = 10;
 	const IOF_XMLNS = 'http://www.orienteering.org/datastandard/3.0';
 
 	/**
@@ -87,6 +89,7 @@ class IOFXMLResults_Parser {
 		$result_list_xml = null;
 		$course_data_xml = null;
 		$result_hash = '';
+		$course_hash = '';
 
 		foreach ( $xml_strings as $xml_content ) {
 			$xml = self::load_and_validate_xml( $xml_content );
@@ -100,6 +103,7 @@ class IOFXMLResults_Parser {
 				$result_hash = hash( 'sha256', $xml_content );
 			} elseif ( 'CourseData' === $root_name && null === $course_data_xml ) {
 				$course_data_xml = $xml;
+				$course_hash = hash( 'sha256', $xml_content );
 			} elseif ( 'ResultList' === $root_name || 'CourseData' === $root_name ) {
 				return new WP_Error( 'iofxmlresults_duplicate_source', __( 'Select one ResultList and, optionally, one CourseData XML file.', 'iofxmlresults' ) );
 			} else {
@@ -121,12 +125,12 @@ class IOFXMLResults_Parser {
 			);
 		}
 
-		$courses_by_name = array();
+		$data = self::parse_result_list_element( $result_list_xml, $course_data_xml, $course_orders );
+		$data['xml_hash'] = $result_hash;
 		if ( null !== $course_data_xml ) {
-			$courses_by_name = self::parse_course_data_element( $course_data_xml );
+			$data['course_hash'] = $course_hash;
 		}
-
-		return self::parse_result_list_element( $result_list_xml, $courses_by_name, $course_orders ) + array( 'xml_hash' => $result_hash );
+		return $data;
 	}
 
 	/**
@@ -164,94 +168,64 @@ class IOFXMLResults_Parser {
 		return $xml;
 	}
 
-	/**
-	 * Parse a CourseData root element into a map of courses keyed by course name.
-	 *
-	 * @param SimpleXMLElement $xml CourseData XML element.
-	 * @return array
-	 */
-	private static function parse_course_data_element( SimpleXMLElement $xml ) {
-		$ns      = $xml->children( self::IOF_XMLNS );
-		$courses = array();
-		$seen    = array();
+	/** Build split metadata only for the exact race and course approved for this class. */
+	private static function course_definition( $course, $control_coords, $true_north ) {
+		$c_ns = $course->children( self::IOF_XMLNS );
+		$length_meters = isset( $c_ns->Length ) ? (int) $c_ns->Length : 0;
+		$course_attrs  = $course->attributes();
+		$random_order  = isset( $course_attrs['randomOrder'] ) && in_array( strtolower( (string) $course_attrs['randomOrder'] ), array( 'true', '1' ), true );
+		$controls      = array();
+		$finish_leg    = null;
+		$start_code    = null;
+		$finish_code   = null;
+		$ctrl_num      = 0;
 
-		if ( ! isset( $ns->RaceCourseData ) ) {
-			return $courses;
-		}
+		foreach ( $c_ns->CourseControl as $course_control ) {
+			$cc_attrs = $course_control->attributes();
+			$type     = isset( $cc_attrs['type'] ) ? (string) $cc_attrs['type'] : 'Control';
+			if ( isset( $cc_attrs['randomOrder'] ) && in_array( strtolower( (string) $cc_attrs['randomOrder'] ), array( 'true', '1' ), true ) ) {
+				$random_order = true;
+			}
+			$cc_ns = $course_control->children( self::IOF_XMLNS );
+			$code  = isset( $cc_ns->Control ) ? trim( (string) $cc_ns->Control ) : '';
+			$leg_m = isset( $cc_ns->LegLength ) ? (int) $cc_ns->LegLength : null;
+			$score = isset( $cc_ns->Score ) && '' !== trim( (string) $cc_ns->Score ) ? self::parse_number( (string) $cc_ns->Score ) : null;
 
-		foreach ( $ns->RaceCourseData as $race_course_data ) {
-			$rcd_ns         = $race_course_data->children( self::IOF_XMLNS );
-			$control_coords = self::parse_race_control_coords( $rcd_ns, $true_north );
-
-			foreach ( $rcd_ns->Course as $course ) {
-				$c_ns        = $course->children( self::IOF_XMLNS );
-				$course_name = isset( $c_ns->Name ) ? trim( (string) $c_ns->Name ) : '';
-				if ( '' === $course_name || isset( $seen[ $course_name ] ) ) {
-					unset( $courses[ $course_name ] );
-					continue;
-				}
-				$seen[ $course_name ] = true;
-
-				$length_meters = isset( $c_ns->Length ) ? (int) $c_ns->Length : 0;
-				$course_attrs  = $course->attributes();
-				$random_order  = isset( $course_attrs['randomOrder'] ) && in_array( strtolower( (string) $course_attrs['randomOrder'] ), array( 'true', '1' ), true );
-				$controls      = array();
-				$finish_leg    = null;
-				$start_code    = null;
-				$finish_code   = null;
-				$ctrl_num      = 0;
-
-				foreach ( $c_ns->CourseControl as $course_control ) {
-					$cc_attrs = $course_control->attributes();
-					$type     = isset( $cc_attrs['type'] ) ? (string) $cc_attrs['type'] : 'Control';
-					if ( isset( $cc_attrs['randomOrder'] ) && in_array( strtolower( (string) $cc_attrs['randomOrder'] ), array( 'true', '1' ), true ) ) {
-						$random_order = true;
-					}
-					$cc_ns = $course_control->children( self::IOF_XMLNS );
-					$code  = isset( $cc_ns->Control ) ? trim( (string) $cc_ns->Control ) : '';
-					$leg_m = isset( $cc_ns->LegLength ) ? (int) $cc_ns->LegLength : null;
-					$score = isset( $cc_ns->Score ) && '' !== trim( (string) $cc_ns->Score ) ? self::parse_number( (string) $cc_ns->Score ) : null;
-
-					if ( 'Start' === $type && '' !== $code ) {
-						$start_code = $code;
-					} elseif ( 'Control' === $type && '' !== $code ) {
-						++$ctrl_num;
-						$ctrl_entry = array(
-							'num'        => $ctrl_num,
-							'code'       => $code,
-							'leg_length' => $leg_m,
-						);
-						if ( null !== $score ) {
-							$ctrl_entry['score'] = $score;
-						}
-						if ( isset( $control_coords[ $code ] ) ) {
-							$ctrl_entry['x'] = $control_coords[ $code ]['x'];
-							$ctrl_entry['y'] = $control_coords[ $code ]['y'];
-						}
-						$controls[] = $ctrl_entry;
-					} elseif ( 'Finish' === $type ) {
-						$finish_leg = $leg_m;
-						if ( '' !== $code ) {
-							$finish_code = $code;
-						}
-					}
-				}
-
-				$course_map = self::build_course_map( $controls, $start_code, $finish_code, $control_coords, $true_north );
-
-				$courses[ $course_name ] = array(
-					'name'               => $course_name,
-					'length_meters'      => $length_meters,
-					'number_of_controls' => count( $controls ),
-					'controls'           => $controls,
-					'finish_leg_length'  => $finish_leg,
-					'random_order'       => $random_order,
-					'course_map'         => $course_map,
+			if ( 'Start' === $type && '' !== $code ) {
+				$start_code = $code;
+			} elseif ( 'Control' === $type && '' !== $code ) {
+				++$ctrl_num;
+				$ctrl_entry = array(
+					'num'        => $ctrl_num,
+					'code'       => $code,
+					'leg_length' => $leg_m,
 				);
+				if ( null !== $score ) {
+					$ctrl_entry['score'] = $score;
+				}
+				if ( isset( $control_coords[ $code ] ) ) {
+					$ctrl_entry['x'] = $control_coords[ $code ]['x'];
+					$ctrl_entry['y'] = $control_coords[ $code ]['y'];
+				}
+				$controls[] = $ctrl_entry;
+			} elseif ( 'Finish' === $type ) {
+				$finish_leg = $leg_m;
+				if ( '' !== $code ) {
+					$finish_code = $code;
+				}
 			}
 		}
 
-		return $courses;
+		$course_map = self::build_course_map( $controls, $start_code, $finish_code, $control_coords, $true_north );
+
+		return array(
+			'length_meters'      => $length_meters,
+			'number_of_controls' => count( $controls ),
+			'controls'           => $controls,
+			'finish_leg_length'  => $finish_leg,
+			'random_order'       => $random_order,
+			'course_map'         => $course_map,
+		);
 	}
 
 	/**
@@ -388,7 +362,7 @@ class IOFXMLResults_Parser {
 		return (int) $value;
 	}
 
-	private static function parse_result_list_element( SimpleXMLElement $root, array $courses_by_name, array $course_orders ) {
+	private static function parse_result_list_element( SimpleXMLElement $root, $course_xml, array $course_orders ) {
 		$xml = $root->children( self::IOF_XMLNS );
 		$event_name = isset( $xml->Event->Name ) ? trim( (string) $xml->Event->Name ) : __( 'Event', 'iofxmlresults' );
 		$event_date = isset( $xml->Event->StartTime->Date ) ? trim( (string) $xml->Event->StartTime->Date ) : '';
@@ -397,16 +371,9 @@ class IOFXMLResults_Parser {
 		$event_time = trim( (string) ( $xml->Event->StartTime->Time ?? '' ) );
 		$event_start = isset( $xml->Event->Name ) && '' !== $event_name && '' !== $event_date && '' !== $event_time
 			? $event_date . 'T' . $event_time : '';
-		$classes = array();
 		$creator = trim( (string) $root['creator'] );
 		$is_radio = 0 === stripos( $creator, 'Radio-Oracle' );
-
-		foreach ( $xml->ClassResult as $class_result ) {
-			$order = $course_orders[ count( $classes ) ] ?? $course_orders['*'] ?? 'auto';
-			$classes[] = self::parse_class_result( $class_result, $order, $courses_by_name, $is_radio );
-		}
-
-		return array(
+		$data = array(
 			'data_format' => self::DATA_FORMAT,
 			'creator'     => $creator,
 			'event_name'  => $event_name,
@@ -414,20 +381,31 @@ class IOFXMLResults_Parser {
 			'event_time'  => $event_time,
 			'event_date'  => $event_date,
 			'event_start' => $event_start,
-			'classes'     => $classes,
+			'classes'     => array(),
 		);
+		// Compare the untouched punches with CourseData before aligning or ranking any legs.
+		foreach ( $xml->ClassResult as $class_result ) {
+			$data['classes'][] = self::read_class( $class_result );
+		}
+		$matches = null !== $course_xml ? IOFXMLResults_Course_Data::review( $course_xml, $data, $course_orders ) : array();
+		$coordinates = array();
+		foreach ( $data['classes'] as $i => $class ) {
+			$definition = null;
+			if ( isset( $matches[ $i ] ) ) {
+				list( $race, $number, $course ) = $matches[ $i ];
+				if ( ! isset( $coordinates[ $number ] ) ) {
+					$points = self::parse_race_control_coords( $race, $north );
+					$coordinates[ $number ] = array( $points, $north );
+				}
+				$definition = self::course_definition( $course, ...$coordinates[ $number ] );
+			}
+			$order = $course_orders[ $i ] ?? $course_orders['*'] ?? 'auto';
+			$data['classes'][ $i ] = self::rank_class( $class, $order, $definition, $is_radio );
+		}
+		return $data;
 	}
 
-	/**
-	 * Parse a single ClassResult node and compute split rankings & ideal times.
-	 *
-	 * @param SimpleXMLElement $class_result ClassResult XML element.
-	 * @param string $order Explicit fixed or any order, or auto.
-	 * @param array $courses_by_name Optional CourseData definitions.
-	 * @param bool $is_radio Whether the results come from Radio-Oracle.
-	 * @return array
-	 */
-	private static function parse_class_result( $class_result, $order, array $courses_by_name, $is_radio ) {
+	private static function read_class( $class_result ) {
 		$class_name = isset( $class_result->Class->Name ) ? trim( (string) $class_result->Class->Name ) : '';
 		if ( '' === $class_name && isset( $class_result->Course->Name ) ) {
 			$class_name = trim( (string) $class_result->Course->Name );
@@ -437,8 +415,6 @@ class IOFXMLResults_Parser {
 		$number_of_controls  = isset( $class_result->Course->NumberOfControls ) ? (int) $class_result->Course->NumberOfControls : 0;
 		$runners             = array();
 		$course_reference    = self::diagram_course_reference( $class_result );
-		$course_name         = $course_reference['course_name'];
-		$course_def          = $courses_by_name[ $course_name ] ?? $courses_by_name[ $class_name ] ?? null;
 		$course_attributes   = isset( $class_result->Course ) ? $class_result->Course->attributes() : null;
 		$random_order        = in_array( strtolower( (string) ( $course_attributes->randomOrder ?? '' ) ), array( 'true', '1' ), true );
 		$is_score            = false;
@@ -524,10 +500,20 @@ class IOFXMLResults_Parser {
 			) + $score_values;
 		}
 
-		if ( null === $course_def && $courses_by_name && ! $is_radio ) {
-			$course_def = self::find_fallback_score_course( $course_name, $class_name, $is_score, $runners, $courses_by_name );
-		}
-		$random_order = $random_order || ! empty( $course_def['random_order'] );
+		return $course_reference + array(
+			'name' => $class_name, 'class_id' => trim( (string) $class_result->Class->Id ),
+			'length_meters' => $length_meters, 'number_of_controls' => $number_of_controls,
+			'runners' => $runners, 'is_score' => $is_score, 'random_order' => $random_order,
+		);
+	}
+
+	private static function rank_class( array $class, $order, $course_def, $is_radio ) {
+		$runners = $class['runners'];
+		$length_meters = $class['length_meters'];
+		$number_of_controls = $class['number_of_controls'];
+		$is_score = $class['is_score'];
+		$random_order = $class['random_order'] || ! empty( $course_def['random_order'] );
+		unset( $class['random_order'] );
 		// Radio-Oracle free-order sections keep the radio split and additional-punch handling.
 		$is_score  = ! $is_radio && ( $is_score || $random_order );
 		$any_order = 'any' === $order || ( 'auto' === $order && ( $is_score || ( $is_radio && $random_order ) ) );
@@ -564,8 +550,6 @@ class IOFXMLResults_Parser {
 		unset( $runner );
 
 		$class = array(
-			'name'               => $class_name,
-			'class_id'           => trim( (string) $class_result->Class->Id ),
 			'course_order'       => $any_order ? 'any' : 'fixed',
 			'is_score'           => $is_score && $any_order,
 			'course_map'         => $course_map,
@@ -577,8 +561,7 @@ class IOFXMLResults_Parser {
 			'ideal_legs'         => array(),
 			'ideal_finish_leg'   => null,
 			'ideal_total'        => null,
-		);
-		$class += $course_reference;
+		) + $class;
 		if ( $any_order ) {
 			self::rank_directed_legs( $class['runners'], $is_score );
 			if ( $is_score ) {
@@ -591,74 +574,6 @@ class IOFXMLResults_Parser {
 			self::rank_fixed_course( $class );
 		}
 		return $class;
-	}
-
-	/**
-	 * Fallback course lookup for Score-O classes whose ResultList class/course name
-	 * does not exactly match a CourseData <Course><Name> (e.g., "Score-2Hr+Knight" vs "Score-2Hr").
-	 *
-	 * @param string $course_name     ResultList Course/Name.
-	 * @param string $class_name      ResultList Class/Name.
-	 * @param bool   $is_score        Whether ResultList already indicates Score-O.
-	 * @param array  $raw_runners     Parsed raw runners for this class.
-	 * @param array  $courses_by_name CourseData courses keyed by name.
-	 * @return array|null Matched course definition or null.
-	 */
-	private static function find_fallback_score_course( $course_name, $class_name, $is_score, array $raw_runners, array $courses_by_name ) {
-		$punched_codes = array();
-		foreach ( $raw_runners as $runner ) {
-			foreach ( $runner['splits'] as $sp ) {
-				if ( '' !== $sp['code'] && 'Additional' !== $sp['status'] ) {
-					$punched_codes[ $sp['code'] ] = true;
-				}
-			}
-		}
-
-		$target_name = strtolower( '' !== $course_name ? $course_name : $class_name );
-		$best_course = null;
-		$best_score  = -1;
-
-		foreach ( $courses_by_name as $cand_name => $cand ) {
-			if ( ! $is_score && empty( $cand['random_order'] ) ) {
-				continue;
-			}
-
-			$cand_codes = array();
-			foreach ( $cand['controls'] as $ctrl ) {
-				$cand_codes[ $ctrl['code'] ] = true;
-			}
-
-			$overlap = 0;
-			foreach ( $punched_codes as $code => $unused ) {
-				if ( isset( $cand_codes[ $code ] ) ) {
-					++$overlap;
-				}
-			}
-
-			if ( ! empty( $punched_codes ) && 0 === $overlap ) {
-				continue;
-			}
-
-			$cand_lower = strtolower( $cand_name );
-			$lcp        = 0;
-			$max_len    = min( strlen( $target_name ), strlen( $cand_lower ) );
-			while ( $lcp < $max_len && $target_name[ $lcp ] === $cand_lower[ $lcp ] ) {
-				++$lcp;
-			}
-
-			$is_prefix = ( '' !== $cand_lower && 0 === strpos( $target_name, $cand_lower ) )
-				|| ( '' !== $target_name && 0 === strpos( $cand_lower, $target_name ) );
-
-			similar_text( $target_name, $cand_lower, $pct );
-
-			$score = ( $is_prefix ? 10000 : 0 ) + ( $lcp * 100 ) + (int) round( $pct ) + ( $overlap * 2 );
-			if ( $score > $best_score ) {
-				$best_score  = $score;
-				$best_course = $cand;
-			}
-		}
-
-		return $best_course;
 	}
 
 	/**

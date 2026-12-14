@@ -156,6 +156,47 @@ test('radio detection keeps fixed comparisons and separates extra punches in a m
   assert.equal(await splits.getByRole('row').filter({ hasText: 'Additional' }).count(), 1);
 });
 
+test('CourseData conflicts are explained to editors only, including on cache hits', async t => {
+  const page = await visit(t, 'checked-pair');
+  const warning = page.locator('.iofxmlresults-course-warning');
+  const figures = page.locator('figure.iof-course-diagram');
+  const go = slug => page.goto(base + '/?page_id=' + pages.get(slug));
+  for (const slug of ['checked-pair', 'legacy-pair', 'wrong-pair']) {
+    await go(slug);
+    assert.equal(await warning.count(), 0);
+    assert.equal(await figures.count(), slug === 'wrong-pair' ? 0 : 1);
+    assert.equal(await page.locator('[data-class-name="Sprint"] .iof-comparison').count(), 1);
+  }
+  await page.goto(base + '/wp-login.php');
+  await page.locator('#user_login').fill('admin');
+  await page.locator('#user_pass').fill(password);
+  await page.locator('#wp-submit').click();
+  for (const slug of ['checked-pair', 'legacy-pair', 'wrong-pair']) {
+    await go(slug);
+    const report = await warning.innerText();
+    assert.match(report, /2\. Sprint.*99.*180/);
+    assert.match(report, /3\. Open.*Radio Sprint/);
+    if (slug === 'wrong-pair') {
+      assert.match(report, /Other <b>event<\/b>.*Club Radio-O and Foot-O/);
+      assert.equal(await warning.locator('b').count(), 0);
+    }
+  }
+  await go('sprint-route');
+  assert.match(await warning.innerText(), /Medium.*coordinates/);
+});
+
+test('block and shortcode choose results independently for each XML class', async t => {
+  const page = await visit(t, 'per-class');
+  const views = page.locator('.iofxmlresults-modern');
+  assert.equal(await views.count(), 2);
+  for (const view of await views.all()) {
+    assert.equal(await view.locator('[data-class-name="80m 3"] [data-label="Foxes scored"]').count(), 0);
+    assert.equal(await view.locator('[data-class-name="Sprint"] .iof-comparison').count(), 1);
+    assert.equal(await view.locator('[data-class-name="Open"] [data-label="Foxes scored"]').count(), 1);
+    assert.equal(await view.locator('[data-class-name="Score-O"] [data-label="Foxes scored"]').count(), 1);
+  }
+});
+
 test('Sprint block and legacy shortcode show both wrong-loop punches and one scored fox', async t => {
   for (const slug of ['sprint-route', 'sprint-route-shortcode']) {
     const page = await visit(t, slug, { viewport: { width: 390, height: 844 } });

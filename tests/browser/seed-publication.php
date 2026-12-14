@@ -63,6 +63,8 @@ unlink( get_attached_file( $mutable_json ) );
 $cache[] = $render( $mutable_json );
 results_page( 'publication-cache', '<pre>' . wp_slash( esc_html( wp_json_encode( $cache ) ) ) . '</pre>' );
 
+// The diagram exercise uses the simplified punches distributed in the guide's practice ZIP.
+$radio = browser_fixture( 'diagram-practice.xml' );
 $geometry = file_get_contents( __DIR__ . '/../fixtures/course-diagrams.xml' );
 $course_id = browser_fixture( 'course-diagrams.xml', $geometry );
 results_page( 'course-diagrams', results_block( $radio, array( 'courseDataId' => $course_id, 'publicationId' => $awarded ) ) .

@@ -18,12 +18,17 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		$si_droid = 1 === preg_match( '/^SI-Droid Event(?: [0-9.]+)?$/D', $data['creator'] ?? '' );
 		$publication = $args['publication'] ?? null;
 		$classes = $publication ? array_map( array( self::class, 'published_category' ), $publication->categories ) : $data['classes'];
-		if ( ! empty( $args['radio_presentation'] ) ) {
+		// A validated publication owns its complete standings. Overrides use XML class indexes.
+		$overrides = $publication ? array() : ( $args['class_presentations'] ?? array() );
+		if ( $overrides || ! empty( $args['radio_presentation'] ) ) {
 			foreach ( $classes as $i => &$class ) {
 				$category = $publication->categories[ $i ] ?? null;
 				$index = $category ? IOFXMLResults_Publication::class_index( $category, $data['classes'] ) : $i;
 				$course = $args['radio_courses'][ $index ] ?? array();
-				$format = IOFXMLResults_Radio::class_format( $args['radio_presentation'], $publication, $course, $class );
+				$format = $overrides[ $i ] ?? IOFXMLResults_Radio::class_format( $args['radio_presentation'] ?? '', $publication, $course, $class );
+				if ( in_array( $format, array( 'fixed', 'score' ), true ) ) {
+					continue;
+				}
 				if ( '' === $format ) {
 					continue;
 				}

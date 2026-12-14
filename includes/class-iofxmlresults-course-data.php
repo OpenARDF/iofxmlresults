@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 require_once __DIR__ . '/class-iofxmlresults-course-route.php';
+require_once __DIR__ . '/class-iofxmlresults-radio.php';
 
 class IOFXMLResults_Course_Data {
 	const NS = 'http://www.orienteering.org/datastandard/3.0';
@@ -19,6 +20,134 @@ class IOFXMLResults_Course_Data {
 		return $values;
 	}
 
+	/**
+	 * One decision per class for split alignment, runner routes and overviews.
+	 * Only the diagnostics are cached. XML nodes never leave this request.
+	 */
+	public static function review( SimpleXMLElement $root, array &$results, array $orders = array() ) {
+		$results['course_issues'] = array();
+		if ( isset( $root->attributes()->iofVersion ) && '3.0' !== (string) $root->attributes()->iofVersion ) {
+			$results['course_error'] = __( 'Select an IOF XML 3.0 CourseData attachment.', 'iofxmlresults' );
+			return array();
+		}
+		$xml = $root->children( self::NS );
+		$results['course_error'] = self::event_error( $xml, $results );
+		$matches = array();
+		foreach ( self::matching_courses( $xml, $results['classes'] ) as list( $i, $race, $number, $course ) ) {
+			$order = $orders[ $i ] ?? $orders['*'] ?? 'auto';
+			$problem = self::control_conflict( $course, $results['classes'][ $i ], $order );
+			if ( '' !== $problem ) {
+				$results['course_issues'][ $i ] = $problem;
+			} else {
+				$matches[ $i ] = array( $race, $number, $course );
+			}
+		}
+		foreach ( $results['classes'] as $i => $class ) {
+			if ( ! isset( $matches[ $i ] ) && ! isset( $results['course_issues'][ $i ] ) ) {
+				$results['course_issues'][ $i ] = sprintf(
+					/* translators: %s: course name from results. */
+					__( 'No unique course matches “%s”.', 'iofxmlresults' ), $class['course_name'] ?: $class['name']
+				);
+			}
+		}
+		// Naming possible conflicts helps editors correct both files in one pass.
+		// A different event must never contribute a single control or coordinate.
+		return '' === $results['course_error'] ? $matches : array();
+	}
+
+	private static function event_error( $xml, $results ) {
+		if ( self::same_event( $xml->Event, $results ) ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: 1: CourseData event, 2: results event. */
+			__( 'The CourseData event does not match the results. CourseData “%1$s”, results “%2$s”. Check the names, IDs and scheduled starts. Showing results only.', 'iofxmlresults' ),
+			trim( (string) $xml->Event->Name . ' ' . (string) $xml->Event->StartTime->Date . ' ' . (string) $xml->Event->StartTime->Time . ' ' . (string) $xml->Event->Id ),
+			trim( $results['event_name'] . ' ' . $results['event_date'] . ' ' . $results['event_time'] . ' ' . $results['event_id'] )
+		);
+	}
+
+	/** Distinguish a class-wide contradiction from a stray punch, a DNF or a skipped optional control. */
+	private static function control_conflict( $course, $class, $order ) {
+		$codes = array();
+		$free = ! empty( $class['is_score'] ) || ! empty( $class['random_order'] ) ||
+			'any' === ( $class['course_order'] ?? '' ) || in_array( strtolower( (string) $course->attributes()->randomOrder ), array( 'true', '1' ), true );
+		foreach ( $course->CourseControl as $visit ) {
+			$attr = $visit->attributes();
+			if ( in_array( (string) $attr->type, array( 'Start', 'Finish' ), true ) ) {
+				continue;
+			}
+			if ( 1 !== count( $visit->Control ) || '' === trim( (string) $visit->Control ) ) {
+				return __( 'A course visit has no unique control code.', 'iofxmlresults' );
+			}
+			$codes[] = trim( (string) $visit->Control );
+			$free = $free || in_array( strtolower( (string) $attr->randomOrder ), array( 'true', '1' ), true );
+		}
+		if ( ! $codes ) {
+			return __( 'No course controls are defined.', 'iofxmlresults' );
+		}
+		if ( 'auto' !== $order ) {
+			$free = 'any' === $order;
+		}
+		$common = null;
+		$observed = array();
+		$complete = false;
+		$consistent = false;
+		$count = 0;
+		foreach ( $class['runners'] as $runner ) {
+			if ( 'OK' !== $runner['status'] || ! $runner['splits'] ) {
+				continue;
+			}
+			$sequence = array();
+			$next = 0;
+			foreach ( $runner['splits'] as $split ) {
+				if ( 'Additional' === $split['status'] || '' === $split['code'] ) {
+					continue;
+				}
+				$code = $split['code'];
+				$sequence[] = $code;
+				if ( ( $codes[ $next ] ?? null ) === $code ) {
+					++$next;
+				}
+			}
+			if ( ! $sequence ) {
+				continue;
+			}
+			++$count;
+			$observed += array_fill_keys( $sequence, true );
+			$extra = array_diff( $sequence, $codes );
+			$consistent = $consistent || ! $extra;
+			$common = null === $common ? $extra : array_intersect( $common, $extra );
+			$complete = $complete || count( $codes ) === $next;
+		}
+		// A lone extra on a complete prescribed course may be an individual mistake.
+		// A conflicting published count or consistent extra visits corroborate a change.
+		$declared = (int) $class['number_of_controls'];
+		$wrong_count = ! $free && $declared && $declared !== count( $codes );
+		$compatible = $free ? $consistent : $complete && ( ! $common || 1 === $count );
+		if ( ! $wrong_count && ( ! $count || $compatible ) ) {
+			return '';
+		}
+		$details = array();
+		if ( $free && ! $consistent ) {
+			$common = array_diff( array_keys( $observed ), $codes );
+		}
+		if ( $common ) {
+			/* translators: %s: list of control codes. */
+			$details[] = sprintf( __( 'The course omits recorded controls %s.', 'iofxmlresults' ), implode( ', ', array_unique( $common ) ) );
+		}
+		$unused = array_diff( $codes, array_keys( $observed ) );
+		if ( $unused && $count ) {
+			/* translators: %s: list of control codes. */
+			$details[] = sprintf( __( 'The recorded splits have no corresponding entry for %s.', 'iofxmlresults' ), implode( ', ', array_unique( $unused ) ) );
+		}
+		if ( $wrong_count ) {
+			/* translators: 1: declared controls, 2: assigned controls. */
+			$details[] = sprintf( __( 'Results list %1$d controls, CourseData lists %2$d.', 'iofxmlresults' ), $declared, count( $codes ) );
+		}
+		return $details ? implode( ' ', $details ) : __( 'The recorded order conflicts with the assigned visits.', 'iofxmlresults' );
+	}
+
 	public static function diagrams( $bytes, array $results, array $options ) {
 		$xml = self::read( $bytes, $results );
 		if ( is_wp_error( $xml ) ) {
@@ -31,6 +160,9 @@ class IOFXMLResults_Course_Data {
 		$planned = array();
 		$controls_by_race = array();
 		foreach ( self::matching_courses( $xml, $results['classes'] ) as list( $i, $race, $race_number, $course ) ) {
+			if ( isset( $results['course_issues'][ $i ] ) ) {
+				continue;
+			}
 			if ( ! isset( $controls_by_race[ $race_number ] ) ) {
 				$controls_by_race[ $race_number ] = self::controls( $race );
 			}
@@ -70,20 +202,25 @@ class IOFXMLResults_Course_Data {
 		}, $class_routes );
 	}
 
-	private static function read( $bytes, $results ) {
+	/** Review older diagram-only attachments and direct callers against the exact file in use. */
+	public static function read( $bytes, array &$results ) {
 		$previous = libxml_use_internal_errors( true );
 		$root = simplexml_load_string( $bytes, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA );
 		libxml_clear_errors();
 		libxml_use_internal_errors( $previous );
-		if ( false === $root || 'CourseData' !== $root->getName() || '3.0' !== (string) $root->attributes()->iofVersion ||
+		if ( false === $root || 'CourseData' !== $root->getName() ||
 			! $root->xpath( 'self::*[namespace-uri()="' . self::NS . '"]' ) ) {
 			return new WP_Error( 'iof_course_xml', __( 'Select an IOF XML 3.0 CourseData attachment.', 'iofxmlresults' ) );
 		}
-		$xml = $root->children( self::NS );
-		if ( ! self::same_event( $xml->Event, $results ) ) {
-			return new WP_Error( 'iof_course_event', __( 'The CourseData event does not match the results.', 'iofxmlresults' ) );
+		$hash = hash( 'sha256', $bytes );
+		if ( $hash !== ( $results['course_hash'] ?? null ) ) {
+			self::review( $root, $results );
+			$results['course_hash'] = $hash;
 		}
-		return $xml;
+		if ( ! empty( $results['course_error'] ) ) {
+			return new WP_Error( 'iof_course_event', $results['course_error'] );
+		}
+		return $root->children( self::NS );
 	}
 
 	/** Use the same unambiguous class-to-course pairing for course and competitor diagrams. */
@@ -122,13 +259,16 @@ class IOFXMLResults_Course_Data {
 	}
 
 	/** Open course data can still identify fox roles when a position is missing. */
-	public static function radio_courses( $bytes, array $results, $trusted ) {
+	public static function radio_courses( $bytes, array $results, $trusted, array $radio_overrides = array() ) {
 		$xml = self::read( $bytes, $results );
 		if ( is_wp_error( $xml ) ) {
 			return array(); // The class diagram loader reports the editor diagnostic.
 		}
 		$courses = $definitions = array();
 		foreach ( self::matching_courses( $xml, $results['classes'] ) as list( $i, $race, $race_number, $course ) ) {
+			if ( isset( $results['course_issues'][ $i ] ) ) {
+				continue;
+			}
 			if ( ! isset( $definitions[ $race_number ] ) ) {
 				$definitions[ $race_number ] = array();
 				foreach ( $race->Control as $node ) {
@@ -137,6 +277,7 @@ class IOFXMLResults_Course_Data {
 				}
 			}
 			$nodes = $definitions[ $race_number ];
+			$radio_class = $trusted || isset( $radio_overrides[ $i ] );
 			$ids = $visits = array();
 			$start = $finish = null;
 			$scored_course = false;
@@ -145,7 +286,7 @@ class IOFXMLResults_Course_Data {
 				if ( 1 !== count( $visit->Control ) || ! isset( $nodes[ $id ] ) ) {
 					continue 2;
 				}
-			switch ( (string) $visit->attributes()->type ) {
+				switch ( (string) $visit->attributes()->type ) {
 					case 'Start': $start = $id; break;
 					case 'Finish': $finish = $id; break;
 					default:
@@ -157,7 +298,7 @@ class IOFXMLResults_Course_Data {
 			foreach ( $ids as $id ) {
 				$label = trim( (string) $nodes[ $id ]->children( self::NS )->Name ) ?: $id;
 				$visits[ $id ] = array( 'code' => $id, 'label' => $label,
-					'role' => IOFXMLResults_Radio::control_role( $nodes[ $id ], $label, $trusted, $id === $last ) );
+					'role' => IOFXMLResults_Radio::control_role( $nodes[ $id ], $label, $radio_class, $id === $last ) );
 			}
 			$courses[ $i ] = array( 'visits' => $visits, 'map' => self::radio_map( $nodes, $visits, $start, $finish ), 'scored_course' => $scored_course );
 		}
@@ -259,6 +400,17 @@ class IOFXMLResults_Course_Data {
 				$matches[] = $course;
 			}
 		}
+		// SI-Droid sometimes appends a suffix such as +Knight to a Score-O
+		// course. Never choose an unrelated course just because punches overlap.
+		if ( ! $matches && ! $assigned && ! empty( $class['is_score'] ) && '' === $class['course_id'] &&
+			'' === $class['course_family'] && false !== strpos( $class['course_name'], '+' ) ) {
+			$base = explode( '+', $class['course_name'], 2 )[0];
+			foreach ( $race->Course as $course ) {
+				if ( '' !== $base && $base === trim( (string) $course->Name ) ) {
+					$matches[] = $course;
+				}
+			}
+		}
 		return 1 === count( $matches ) ? $matches[0] : null;
 	}
 
@@ -333,6 +485,9 @@ class IOFXMLResults_Course_Data {
 	}
 
 	private static function course_type( $visits, $class, $creator, $format ) {
+		if ( IOFXMLResults_Radio::name_format( $class ) ) {
+			return 'radio';
+		}
 		if ( array_filter( $visits, static function ( $v ) { return null !== $v['score']; } ) ) {
 			return 'score';
 		}

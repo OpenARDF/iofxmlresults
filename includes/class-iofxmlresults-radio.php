@@ -16,6 +16,18 @@ class IOFXMLResults_Radio {
 		return in_array( $value, array( 'fixed', 'score', 'radio', 'classic', 'foxoring', 'sprint' ), true ) ? $value : 'auto';
 	}
 
+	/** Class numbers always refer to the source ResultList, even when names repeat. */
+	public static function class_presentations( $text ) {
+		$formats = array();
+		foreach ( IOFXMLResults_Course_Data::settings( $text ) as $i => $value ) {
+			$format = self::presentation( strtolower( $value ) );
+			if ( 'auto' !== $format ) {
+				$formats[ $i ] = $format;
+			}
+		}
+		return $formats;
+	}
+
 	public static function is_exporter( $creator ) {
 		// Radio-Oracle also exports foot-O. This identifies only the exporter.
 		return 1 === preg_match( '/^Radio-Oracle(?: (?:Desktop|Android))?(?: [\w.-]+)?$/iD', trim( $creator ) );
@@ -63,18 +75,23 @@ class IOFXMLResults_Radio {
 		if ( '' !== $published ) {
 			return $published;
 		}
-		// Per-control points identify Score-O even when a control is named Beacon.
-		if ( ! empty( $course['scored_course'] ) ) {
+		// Points and a beacon label alone are ambiguous. In radio detection mode
+		// an any-order class explicitly named for radio can also have point values.
+		$hint = 'radio' === $presentation ? self::name_format( $class ) : '';
+		if ( ! empty( $course['scored_course'] ) && ! $hint ) {
 			return '';
 		}
 		$roles = array_column( $course['visits'] ?? array(), 'role' );
 		if ( in_array( 'FinishBeacon', $roles, true ) ) {
-			return in_array( 'SpectatorBeacon', $roles, true ) ? 'sprint' : 'radio';
+			return in_array( 'SpectatorBeacon', $roles, true ) ? 'sprint' : ( $hint ?: 'radio' );
 		}
 
-		// Only the editor's radio detection option permits a name hint. The event
-		// name, exporter, arbitrary scores and the word Sprint alone are ambiguous.
-		if ( 'radio' !== $presentation || 'any' !== $class['course_order'] ) {
+		return $hint;
+	}
+
+	/** Event names and exporter names can describe a mix of sports. */
+	public static function name_format( array $class ) {
+		if ( 'any' !== $class['course_order'] ) {
 			return '';
 		}
 		$name = self::label( $class['name'] . ' ' . ( $class['course_name'] ?? '' ) );

@@ -1,7 +1,7 @@
 <?php
 function check_course_diagrams() {
 	$xml = file_get_contents( __DIR__ . '/fixtures/course-diagrams.xml' );
-	$results = IOFXMLResults_Parser::parse_file( __DIR__ . '/fixtures/radio-eno.xml' );
+	$results = IOFXMLResults_Parser::parse_file( __DIR__ . '/fixtures/diagram-practice.xml' );
 	require_once dirname( __DIR__ ) . '/includes/class-iofxmlresults-course-data.php';
 	$read = static function ( $bytes, $type = 'radio', $options = array() ) use ( $results ) {
 		return IOFXMLResults_Course_Data::diagrams( $bytes, $results, array_merge( array( 'course_type' => $type ), $options ) );

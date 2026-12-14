@@ -40,6 +40,8 @@ New to the plugin? The [website developer’s guide](docs/website-developer-guid
 
 Open **Course diagrams** in the block inspector and select the matching IOF 3.0 **CourseData XML** attachment. Either results layout displays one diagram above the first results for each matched course. Removing the attachment removes the generated diagrams. The event name must match, as must IDs and scheduled starts when both files supply them. The plug-in uses race numbers, course references and class assignments to identify courses. A generated diagram needs a single identifiable course and coordinates for its start, finish and every assigned visit. An incomplete course can be skipped independently.
 
+**CourseData checks** appear only for people who can edit the post. An event mismatch leaves the entire ResultList intact. With a matching event, the plugin checks each class before aligning splits, ranking legs or adding maps. Missing or ambiguous courses and class-wide control conflicts leave that class on results alone. Check the named controls against the course as run. An isolated additional punch or an unvisited optional control does not by itself invalidate a course.
+
 For new selections, the block uses the ResultList and CourseData XML in either order. CourseData can supply prescribed control order and leg distances. For Score-O, the results show standings and per-runner splits, with an SVG route when the selected course supplies control coordinates. In the editor, **Show Additional Punches** controls whether the XML results include extra punches in the split display. Previously saved CourseData selections keep their diagram behavior.
 
 - **Regular orienteering** shows the prescribed visits, published course length and climb in meters. A calculated length is labeled **Straight-line length**. Any-order sections have unconnected controls.
@@ -66,7 +68,9 @@ Choose any existing printable HTML, splits PDF, splits CSV and course-diagram im
 
 Set **Results presentation** to **Radio-O — detect discipline**, **Radio-O Classic**, **Radio-O Foxoring**, or **Radio-O Sprint**. A matching public results JSON supplies the published standings. Select the matching **CourseData XML** to draw individual routes in the expandable split details.
 
-For mixed events, choose **Radio-O — detect discipline** and **Detect order from XML**. The plugin checks each class separately. Without course or publication metadata, only competitor-selected classes with radio clues in the class or course name (Radio, ARDF, Foxoring, 2m or 80m) get radio standings. A band alone gives a generic Radio-O label. Fixed courses retain their comparisons and ordinary Score-O keeps its points. Choosing a specific radio discipline applies it to the whole block.
+For mixed events, choose **Radio-O — detect discipline** and **Detect order from XML**. The plugin checks each class separately. Without course or publication metadata, only competitor-selected classes with radio clues in the class or course name (Radio, ARDF, Foxoring, 2m or 80m) get radio standings. A band alone gives a generic Radio-O label. Fixed courses retain their comparisons and ordinary Score-O keeps its points. A radio class with a clear name and competitor-selected order can still have per-control points.
+
+**Class results presentation overrides** set exceptions to the block presentation. For example, `1=classic, 2=fixed, 3=score, 4=sprint` sets four classes independently. Choose `radio` for generic radio-O or `foxoring` for Foxoring. Fixed and Score-O set the corresponding order. Radio defaults to competitor-selected order unless you specified an order. A matching publication keeps its own standings. Use the separate diagram controls to change an overview.
 
 **Route order** includes recorded spectator (**Sp**) and beacon (**B**) punches. In Sprint it also shows timed visits to foxes on the other loop. Those visits stay marked as additional in the splits and score only when the fox is punched during its assigned loop. Route lines use the phase of the actual visit. Unrelated controls stay in the splits, while unmapped course controls leave gaps in the route diagram.
 
@@ -84,6 +88,7 @@ Use `[iofxmlresults id="123"]` or `[iofxmlresults file="https://example.com/wp-c
 | `presentation` | `auto` | Use `radio`, `classic`, `foxoring`, or `sprint` for radio-O routes. Use `score` for any-order Score-O or `fixed` to use fixed-order XML results. |
 | `course_order` | `auto` | In the searchable layout, detect course order or choose `fixed` or `any` explicitly. |
 | `class_orders` | empty | Per-class exceptions such as `2=fixed, 3=any`. |
+| `class_presentations` | empty | Searchable results by XML class number, e.g. `1=classic, 2=fixed, 3=score, 4=radio, 5=foxoring, 6=sprint`. |
 | `course_id`, `course_file` | `0`, empty | Optional second IOF XML input. The CourseData and ResultList may be passed in either order. |
 | `course_data_id` | `0` | IOF 3.0 CourseData XML attachment ID for either layout. |
 | `course_type` | `auto` | Diagram discipline. Accepts `regular`, `radio`, or `score`. |

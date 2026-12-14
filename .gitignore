@@ -4,8 +4,10 @@
 !tests/fixtures/score-o.xml
 !tests/fixtures/radio-eno.xml
 !tests/fixtures/mixed-radio.xml
+!tests/fixtures/mixed-courses.xml
 !tests/fixtures/si-droid-score/results.xml
 !tests/fixtures/course-diagrams.xml
+!tests/fixtures/diagram-practice.xml
 !tests/fixture-coursedata.xml
 !tests/fixture-score-results.xml
 !tests/fixture-score-coursedata.xml

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CourseData xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0" creator="TestFixture">
   <Event>
-    <Name>Test Score Event 2026</Name>
+    <Name>Test Score-O (Dec 2026)</Name>
   </Event>
   <RaceCourseData>
     <Control type="Start"><Id>S2</Id><Position lng="-78.78000" lat="35.78000" /></Control>
