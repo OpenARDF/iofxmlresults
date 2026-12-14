@@ -180,6 +180,13 @@
 .iofxmlresults-modern :is(.iof-standings,.iof-leg-table) :is(th,td) { padding: 9px 8px; border: 0; border-bottom: 1px solid var(--iof-line); text-align: left; vertical-align: top; }
 .iofxmlresults-modern :is(.iof-standings,.iof-leg-table) th { color: var(--iof-muted); background: white; font-size: 13px; }
 .iofxmlresults-modern .iof-standings td { font-size: 15px; }
+/* Some themes use ID-specific nowrap rules on every cell. A long punch list must
+   wrap before it can widen the standings and push the route out of view. */
+.iofxmlresults-modern [data-iof-order] .iof-result > td:last-child,
+.iofxmlresults-modern .iof-result > .iof-competitor,
+.iofxmlresults-modern .iof-detail > td { white-space: normal !important; }
+/* Keep a runtime intact even when the punch list competes for column width. */
+.iofxmlresults-modern .iof-result > td:nth-last-child(2) { overflow-wrap: normal; }
 .iofxmlresults-modern .iof-expand { font: inherit; font-weight: 650; text-align: left; color: var(--iof-accent); background: transparent; border: 0; padding: 3px 0; cursor: pointer; }
 .iofxmlresults-modern .iof-expand::before { content: ''; display: inline-block; margin-right: 6px; border-block: 4px solid transparent; border-left: 6px solid currentColor; }
 .iofxmlresults-modern .iof-expand[aria-expanded=true]::before { transform: rotate(90deg); }
@@ -455,7 +462,13 @@
 	font-size: 0.9em;
 	font-style: italic;
 }
-.iofxmlresults-modern .iofxmlresults-score-splits-table-wrap { flex: 1 1 390px; }
+
+/* Keep the shared content-sized wrapper beside a route. Growing it creates a
+   wide empty gap when the theme displays tables as scrolling blocks. */
+.iofxmlresults-modern .iofxmlresults-score-splits-table-wrap:only-child { flex-grow: 1; }
+@container (max-width: 620px) {
+	.iofxmlresults-modern .iofxmlresults-score-splits-table-wrap { flex-basis: 100%; }
+}
 .iofxmlresults-modern :is(.iof-runner-route, .iofxmlresults-score-route-svg) {
 	flex: 1 1 300px; min-width: 0; max-width: 540px; margin: 0;
 }

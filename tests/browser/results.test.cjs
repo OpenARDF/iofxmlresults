@@ -287,6 +287,46 @@ test('runner routes fit alongside splits on wide pages and stack on phones', asy
   }
 });
 
+test('long punch lists and block-style theme tables keep the route next to the split cells', async t => {
+  for (const [slug, name] of [['upstream-reversed', 'Runner Tango'], ['sprint-route', 'Crossed loops']]) {
+    const page = await visit(t, slug, { viewport: { width: 1560, height: 900 } });
+    // Emulate a theme that makes tables scroll and gives every cell a high-specificity nowrap rule.
+    await page.addStyleTag({ content: `
+      table:not(#custom-table) { display: block; max-width: 100%; overflow-x: auto; }
+      table:not(#custom-table) :is(th, td) { white-space: nowrap; }
+    ` });
+    await runner(page, name).evaluate(button => {
+      const row = button.closest('tr');
+      row.querySelector('[data-label="Runtime"]').textContent = '1:53:27';
+      row.lastElementChild.textContent = Array.from({ length: 48 }, (_, i) => i + 31).join(', ');
+    });
+    const pane = await detail(page, name);
+    const table = pane.locator('xpath=ancestor::table[contains(@class, "iof-standings")]');
+    const cells = pane.locator('.iof-leg-table tbody');
+    const map = pane.getByRole('img', { name: 'Course route map for ' + name });
+    for (const width of [1560, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const grid = await cells.boundingBox();
+      const route = await map.boundingBox();
+      const bounds = await table.boundingBox();
+      assert.ok(await table.evaluate(el => el.scrollWidth <= el.clientWidth + 1), slug + ' at ' + width);
+      assert.ok(route.x + route.width <= bounds.x + bounds.width + 1, slug);
+      assert.equal(await pane.evaluate(detail => {
+        const runtime = document.createRange();
+        runtime.selectNodeContents(detail.previousElementSibling.querySelector('[data-label="Runtime"]'));
+        return runtime.getClientRects().length;
+      }), 1, slug + ' runtime');
+      if (width === 1560) {
+        // A block table can be much wider than its cells, so measure the visible grid.
+        const gap = route.x - (grid.x + grid.width);
+        assert.ok(gap >= 0 && gap <= 24 && route.y < grid.y + grid.height, slug + ' gap ' + gap);
+      } else {
+        assert.ok(route.y >= grid.y + grid.height - 1, slug);
+      }
+    }
+  }
+});
+
 test('warm-cache order selection and a per-class override', async t => {
   const page = await visit(t, 'orders');
   for (let read = 0; read < 2; read++) {
