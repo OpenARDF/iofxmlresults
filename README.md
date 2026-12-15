@@ -34,7 +34,7 @@ New to the plugin? The [website developer’s guide](docs/website-developer-guid
 2. Click **Select XML File** to pick the uploaded `.xml` file from the Media Library.
 3. Leave **Results layout** on **Classic tables** to keep the original presentation, or choose **Searchable results** for class standings with expandable splits. Existing posts keep their saved display.
 4. For a prescribed course, choose **Fixed order**. Readers can compare two runners at the same numbered control and see the course ideal. For Score-O or radio, choose **Competitor-selected order**. Each runner’s route shows the direction, time and class place of each comparable leg. Published places and points come from the XML. For SI-Droid’s verified Score/Penalty pair, the points column also shows the net used in its native standings. A radio export without points shows the route and time.
-5. Use **Show Results Tables** and **Show Split Times Tables** independently. For a mixed event, expand **Advanced** to set class exceptions, ideal radio orders or supplied diagram images. Count classes from 1 in results XML order.
+5. Use **Show Results Tables** and **Show Split Times Tables** independently. Under **Advanced**, each category corresponds to a class in the results XML file, numbered from 1 in file order. Enter `2=any` in **Control order by category** to let runners in the second category visit controls in any order.
 
 In searchable Score-O results, type `52, 31` in the filter to find that consecutive pair in that direction. Hover over an underlined **Leg place**, tap it or focus it and press Enter to compare ranked times in the same class. Press Escape or tap outside to dismiss the comparison. Runner diagrams appear beside splits when space permits and below them on narrow screens.
 
@@ -50,13 +50,13 @@ For new selections, the block uses the ResultList and CourseData XML in either o
 - **Radio orienteering** keeps fixed checkpoints in sequence, including the spectator control and Finish Beacon when the course defines them there. Within each consecutive IOF free-order section it calculates the shortest route between the fixed endpoints. Sections of up to 12 free visits use an exact search. Larger sections show a labeled route estimate. A matching Radio-Oracle publication can supply its Classic ideal fox order. An editor can also enter the organizer’s order directly. Supply all intermediate IOF control IDs in visit order, including any repeated visits and the beacon.
 - **Score-O** shows the start, finish and available controls with their exported point values. The diagram has no connecting lines or course-wide route total.
 
-Changing **Organizer’s ideal radio orders** recalculates horizontal length from the GPS coordinates along the selected route, including the start, beacon when assigned, and finish. If every leg has a terrain profile in the direction traveled, the diagram also shows cumulative uphill climb and effective length (horizontal length plus ten times the climb). A measured climb of zero is valid. With incomplete profiles, the edited route shows horizontal length alone. Control altitudes alone cannot capture hills between controls.
+Changing **Ideal radio route by category** recalculates horizontal length from the GPS coordinates along the selected route, including the start, beacon when assigned, and finish. If every leg has a terrain profile in the direction traveled, the diagram also shows cumulative uphill climb and effective length (horizontal length plus ten times the climb). A measured climb of zero is valid. With incomplete profiles, the edited route shows horizontal length alone. Control altitudes alone cannot capture hills between controls.
 
 For a fixed radio course or an ideal order supplied by a matching Radio-Oracle publication, the diagram can use the published course figures. When the plug-in chooses among alternative orders, it labels the organizer’s aggregate figures separately.
 
 Sites with terrain data can use the WordPress filter `iofxmlresults_leg_profiles`. It receives the profiles array, event name, race number, course name and visits. Return an array indexed by origin and destination control ID containing successive terrain elevations in meters along each directed leg. Complete coverage of the candidate legs enables effective-length optimization. Otherwise the search uses horizontal distance. Complete profiles on the chosen route can still supply its climb. Standard IOF CourseData supplies coordinates and optional course climb. No terrain service is required.
 
-For mixed events or ambiguous any-order exports, use **Diagram course type** and **Class diagram type overrides**. Classes are numbered from 1 in results XML order. To use a supplied image in place of a generated SVG, enter its Media Library ID under **Supplied diagram image IDs by class**. An image selected in the existing course-diagram gallery also takes precedence when its title matches the course name, or when there is only one image and one class. Organizers can select a Radio-Oracle SVG already admitted by their site’s Media Library.
+For mixed events, choose a default **Diagram course type** and set exceptions under **Advanced → Diagram type by category**. To replace a generated diagram with a supplied image, use **Diagram image ID by category**. For example, `2=456` assigns Media Library image 456 to the second category. An image selected in the existing course-diagram gallery also takes precedence when its title matches the course name, or when there is only one image and one category. Organizers can select a Radio-Oracle SVG already admitted by their site’s Media Library.
 
 ### Optional Radio-Oracle publication
 
@@ -72,7 +72,7 @@ Set **Results presentation** to **Radio-O — detect discipline**, **Radio-O Cla
 
 For mixed events, choose **Radio-O — detect discipline** and **Detect order from XML**. The plugin checks each class separately. Without course or publication metadata, only competitor-selected classes with radio clues in the class or course name (Radio, ARDF, Foxoring, 2m or 80m) get radio standings. A band alone gives a generic Radio-O label. Fixed courses retain their comparisons and ordinary Score-O keeps its points. A radio class with a clear name and competitor-selected order can still have per-control points.
 
-**Class results presentation overrides** set exceptions to the block presentation. For example, `1=classic, 2=fixed, 3=score, 4=sprint` sets four classes independently. Choose `radio` for generic radio-O or `foxoring` for Foxoring. Fixed and Score-O set the corresponding order. Radio defaults to competitor-selected order unless you specified an order. A matching publication keeps its own standings. Use the separate diagram controls to change an overview.
+Use **Advanced → Results format by category** to set exceptions to the block presentation. For example, `1=classic, 2=fixed, 3=score, 4=sprint` sets four categories independently. Choose `radio` for generic radio-O or `foxoring` for Foxoring. Fixed and Score-O set the corresponding order. Radio defaults to competitor-selected order unless you specified an order. A matching publication keeps its own standings. Use the separate diagram controls to change an overview.
 
 **Route order** includes recorded spectator (**Sp**) and beacon (**B**) punches. In Sprint it also shows timed visits to foxes on the other loop. Those visits stay marked as additional in the splits and score only when the fox is punched during its assigned loop. Route lines use the phase of the actual visit. Unrelated controls stay in the splits, while unmapped course controls leave gaps in the route diagram.
 
@@ -89,19 +89,19 @@ Use `[iofxmlresults id="123"]` or `[iofxmlresults file="https://example.com/wp-c
 | `layout` | `classic` | Use `modern` for searchable results. |
 | `presentation` | `auto` | Use `radio`, `classic`, `foxoring`, or `sprint` for radio-O routes. Use `score` for any-order Score-O or `fixed` to use fixed-order XML results. |
 | `course_order` | `auto` | In the searchable layout, detect course order or choose `fixed` or `any` explicitly. |
-| `class_orders` | empty | Per-class exceptions such as `2=fixed, 3=any`. |
-| `class_presentations` | empty | Searchable results by XML class number, e.g. `1=classic, 2=fixed, 3=score, 4=radio, 5=foxoring, 6=sprint`. |
+| `class_orders` | empty | Control order by category, such as `2=fixed, 3=any`. |
+| `class_presentations` | empty | Results format by category, e.g. `1=classic, 2=fixed, 3=score, 4=radio, 5=foxoring, 6=sprint`. |
 | `course_id`, `course_file` | `0`, empty | Optional second IOF XML input. The CourseData and ResultList may be passed in either order. |
 | `course_data_id` | `0` | IOF 3.0 CourseData XML attachment ID for either layout. |
 | `course_type` | `auto` | Diagram discipline. Accepts `regular`, `radio`, or `score`. |
-| `class_types` | empty | Diagram type overrides, such as `1=score, 2=radio`. |
-| `ideal_orders` | empty | Organizer-supplied radio orders by results class, such as `1=42 41 B, 2=41 B`. Use actual control IDs. |
-| `class_diagrams` | empty | Supplied image attachment IDs by results class, such as `1=789`. |
+| `class_types` | empty | Diagram type by category, such as `1=score, 2=radio`. |
+| `ideal_orders` | empty | Ideal radio route by category, such as `1=42 41 B, 2=41 B`. Use actual control IDs. |
+| `class_diagrams` | empty | Diagram image ID by category, such as `2=456`. |
 | `publication_id` | `0` | Matching Radio-Oracle event-page JSON attachment for the searchable layout. |
 | `printable_id`, `pdf_id`, `csv_id` | `0` | Optional attachment IDs for the event’s printable HTML and split reports. |
 | `diagram_ids` | empty | Comma-separated course-diagram image attachment IDs. |
 
-For example, `[iofxmlresults id="123" layout="modern" course_order="any" class_orders="2=fixed"]` uses competitor-selected order for every class except the second. When WordPress resolves the XML to a Media Library attachment, the results header includes the original file.
+For example, `[iofxmlresults id="123" layout="modern" course_order="any" class_orders="2=fixed"]` uses competitor-selected order for every category except the second. When WordPress resolves the XML to a Media Library attachment, the results header includes the original file.
 
 For radio diagrams directly from XML, use `[iofxmlresults id="123" course_data_id="456" course_type="radio"]`.
 
