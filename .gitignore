@@ -11,3 +11,9 @@
 !tests/fixture-coursedata.xml
 !tests/fixture-score-results.xml
 !tests/fixture-score-coursedata.xml
+!tests/fixtures/events/eno-2m-courses.xml
+!tests/fixtures/events/eno-2m-results.xml
+!tests/fixtures/events/eno-score-courses.xml
+!tests/fixtures/events/eno-score-results.xml
+!tests/fixtures/events/gray-owl-courses.xml
+!tests/fixtures/events/gray-owl-results.xml

@@ -143,6 +143,85 @@ test('phone radio routes, class-local places and viewport containment', async t 
   await screenshot(page, 'radio-phone', runner(view, 'Long Runner 1'));
 });
 
+// These exports have one continuous path per runner. Check the plotted vertices
+// as well as the labels, so a missing segment cannot pass as a complete route.
+async function checkEventRoute(view, name, controls) {
+  const pane = await detail(view, name);
+  const svg = pane.getByRole('img', { name: 'Course route map for ' + name, exact: true });
+  assert.ok(await svg.isVisible(), name);
+  const route = await svg.evaluate(el => {
+    // Only direct text children mark controls. The north arrow has its own label.
+    const markers = Array.from(el.querySelectorAll(':scope > text'));
+    const paths = Array.from(el.querySelectorAll('polyline'), line => line.getAttribute('points').split(' '));
+    return {
+      labels: markers.map(label => label.textContent),
+      positions: markers.map(label => {
+        const circle = label.previousElementSibling;
+        return circle.getAttribute('cx') + ',' + circle.getAttribute('cy');
+      }),
+      paths
+    };
+  });
+  assert.deepEqual(route.labels, controls, name + ' route');
+  assert.equal(route.paths.length, 1, name + ' continuous path');
+  assert.deepEqual(route.paths[0].slice(1, -1), route.positions, name + ' visits between Start and Finish');
+  return pane;
+}
+
+test('Eno 2m keeps the stray punches in splits and out of the Long route', async t => {
+  const view = region(await visit(t, 'eno-2m'), 'Eno2m 26-12-05b');
+  assert.equal(await view.locator('.iof-runner-route svg').count(), 8);
+  assert.deepEqual(await view.locator('[data-label="Foxes scored"]').allTextContents(), ['5', '5', '4', '4', '4', '3', '2', '1']);
+  const pane = await checkEventRoute(view, 'Radio Runner 01', ['Fox-1', 'Fox-2', 'Fox-4', 'Fox-5', 'Fox-3', 'Beacon']);
+  const extra = pane.getByRole('row').filter({ hasText: 'Additional' });
+  assert.deepEqual(await extra.locator('[data-label="Control"]').allTextContents(), ['67', '76']);
+});
+
+test('Eno Score-O renders all 40 routes in recorded order and deducts penalties', async t => {
+  const view = region(await visit(t, 'eno-score'), 'Eno Score-O');
+  const xml = await fs.readFile(path.join(root, 'tests/fixtures/events/eno-score-results.xml'), 'utf8');
+  // Read the SI-Droid export directly. A code flagged Additional can also have
+  // a legitimate scored visit, so filtering by code alone would lose punches.
+  const expected = await view.evaluate((_, source) => {
+    const doc = new DOMParser().parseFromString(source, 'application/xml');
+    return Array.from(doc.querySelectorAll('PersonResult'), person => ({
+      name: person.querySelector('Given').textContent + ' ' + person.querySelector('Family').textContent,
+      codes: Array.from(person.querySelectorAll('SplitTime:not([status="Additional"]) ControlCode'), el => el.textContent)
+    }));
+  }, xml);
+  assert.equal(expected.length, 40);
+  assert.equal(await view.locator('.iofxmlresults-route-svg').count(), 40);
+  for (const { name, codes } of expected) await checkEventRoute(view, name, codes);
+  for (const [name, scores] of [
+    ['Score Runner 07', ['Net 106', 'Score 110', 'Penalty 4']],
+    ['Score Runner 40', ['Net 0', 'Score 46', 'Penalty 46']]
+  ]) {
+    const row = runner(view, name).locator('xpath=ancestor::tr');
+    assert.deepEqual(await row.locator('.iof-score').allTextContents(), scores);
+  }
+});
+
+test('Gray Owl separates the five fixed courses and keeps the Sprint duplicate off the route', async t => {
+  const view = region(await visit(t, 'gray-owl'), 'Gray Owl Radio-O and Orienteering 26-12-12');
+  assert.equal(await view.locator('.iof-result').count(), 19);
+  assert.equal(await view.locator('.iof-course-diagram svg').count(), 9);
+  assert.equal(await view.locator('.iof-runner-route svg').count(), 8);
+  assert.deepEqual(await view.locator('.iof-category:has(.iof-comparison)').evaluateAll(nodes => nodes.map(n => n.dataset.className)),
+    ['Blue', 'Brown', 'Green', 'Red', 'Tan']);
+  assert.deepEqual(await view.locator('[data-label="Foxes scored"]').allTextContents(), ['3', '4', '4', '5', '10', '10', '10', '10']);
+  // Blue visits 44 and 46 twice, in distinct positions on its fixed course.
+  const fixed = await detail(view, 'Owl Runner 05');
+  assert.deepEqual(await fixed.locator('tbody [data-label="Control"]').allTextContents(),
+    ['1 (41)', '2 (49)', '3 (43)', '4 (46)', '5 (44)', '6 (42)', '7 (47)', '8 (44)', '9 (45)', '10 (48)', '11 (46)', '12 (40)', '13 (99)', 'Finish']);
+  const sprint = view.locator('[data-class-name="Radio Sprint"]');
+  const pane = await checkEventRoute(sprint, 'Owl Runner 16',
+    ['172', '173', '175', '171', '174', '121', '143', '142', '145', '144', '141', '99']);
+  const extra = pane.getByRole('row').filter({ hasText: 'Additional' });
+  assert.deepEqual(await extra.locator('[data-label="Control"]').allTextContents(), ['142']);
+  assert.equal(await extra.locator('[data-label="Total"]').textContent(), '11:44');
+  assert.equal(await pane.getByRole('row').filter({ hasText: 'Finish' }).locator('[data-label="From"]').textContent(), '99');
+});
+
 test('radio detection keeps fixed comparisons and separates extra punches in a mixed block', async t => {
   const page = await visit(t, 'mixed-radio');
   const view = region(page, 'Club Radio-O and Foot-O');
