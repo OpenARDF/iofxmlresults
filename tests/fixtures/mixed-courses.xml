@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CourseData xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0">
+  <Event><Name>Club Radio-O and Foot-O</Name></Event>
+  <RaceCourseData>
+    <Control><Id>S</Id><Position lat="35.60" lng="-79.80"/></Control>
+    <Control><Id>180</Id><Position lat="35.61" lng="-79.81"/></Control>
+    <Control><Id>182</Id><Position lat="35.62" lng="-79.82"/></Control>
+    <Control><Id>181</Id><Position lat="35.63" lng="-79.80"/></Control>
+    <Control><Id>99</Id><Position lat="35.64" lng="-79.81"/></Control>
+    <Control><Id>41</Id><Position lat="35.65" lng="-79.82"/></Control>
+    <Control><Id>F</Id><Position lat="35.66" lng="-79.80"/></Control>
+    <Course><Name>80m 3</Name>
+      <CourseControl type="Start"><Control>S</Control></CourseControl>
+      <CourseControl type="Control" randomOrder="true"><Control>181</Control><Score>10</Score></CourseControl>
+      <CourseControl type="Control" randomOrder="true"><Control>182</Control><Score>10</Score></CourseControl>
+      <CourseControl type="Control"><Control>99</Control></CourseControl>
+      <CourseControl type="Finish"><Control>F</Control></CourseControl>
+    </Course>
+    <Course><Name>Blue</Name><Length>1200</Length>
+      <CourseControl type="Start"><Control>S</Control></CourseControl>
+      <CourseControl type="Control"><Control>41</Control></CourseControl>
+      <CourseControl type="Control"><Control>180</Control></CourseControl>
+      <CourseControl type="Finish"><Control>F</Control></CourseControl>
+    </Course>
+  </RaceCourseData>
+</CourseData>
