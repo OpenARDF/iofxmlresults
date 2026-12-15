@@ -83,6 +83,14 @@ Mihai suggested letting an editor attach a matching IOF `CourseData` XML file fr
 - **Point-to-point leg speed.** Match the runner’s prescribed leg to the same course and visit in the course file. Divide its published `LegLength` by the runner’s valid split duration. For example, 500 m in 3:00 should display as 10 km/h. Omit speed for a leg with an uncertain match, missing length, or missing or nonpositive duration.
 - **Score-O straight-line distance.** Sum the distances between geographic coordinates from the start through the runner’s observed punch order to the finish. Label the total “Estimated straight-line distance” so readers can distinguish it from GPS distance traveled. Check two different punch orders by hand and show the total only when the sequence and all its coordinates are known.
 
+#### Proposed magnetic north option for 2D diagrams
+
+Let readers switch between **True north up** and **Magnetic north up** when comparing a course diagram or a competitor’s route with a printed orienteering map. Even a 9° difference can make it hard to match the same controls side by side.
+
+Follow Radio-Oracle’s approach by using the magnetic declination for the event location and date. Apply the same rotation to the course and all its routes, keep labels upright, and identify which north the arrow shows. Switching back should restore the original view. If declination is unavailable, keep the current orientation. Preserve map-only coordinates as supplied when their orientation is unknown.
+
+Check a known 9° example against the printed map, then test east, west and zero declination. Verify that the start, controls, route lines and finish stay aligned in both views, with no changes to punch order, times or scores.
+
 #### Investigate a high-scoring Score-O route
 
 Could a single course diagram show which controls to visit, and in what order, to earn the most net points from start to finish? Use the class’s control values, required visits, time limit, and late penalties. Check which inputs the course and results files supply and which the organizer would need to provide. Estimate travel times at a stated pace and test how the suggested route changes when terrain slows a leg.
