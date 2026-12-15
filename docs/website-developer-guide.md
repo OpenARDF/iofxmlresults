@@ -43,9 +43,11 @@ The controls for an event live **on its results block in the page editor**. Each
 
 For a mixed foot-O and radio-O event, start with **Searchable results**, **Radio-O — detect discipline** and **Detect order from XML**. Check the headings for each class. For example, with just a results file, Blue can keep its fixed comparison while scored classes named **80m 3** and **Radio Sprint** show radio standings. **Sprint** alone could be a foot race. Without course information, the plugin shows the recorded control codes and lists extra punches separately. It cannot identify the Sprint loops or draw the route from those codes alone.
 
-If the XML leaves course order unclear, choose the most common **Course order**, then open **Advanced** and enter the exceptions in **Class order overrides**. For example, with **Fixed order** selected, `2=any, 3=any` gives the second and third classes competitor-selected order. Count the `<ClassResult>` entries from **1** in the original results XML. Use that numbering for every “by class” field, even if a separate publication displays categories in a different order.
+Under **Advanced**, each category corresponds to a class in the results XML file. Count the `<ClassResult>` entries from **1** in file order, even if a separate publication displays categories in a different order. These optional settings take precedence over the defaults.
 
-To change a class heading and its results format, use **Advanced → Class results presentation overrides**. Enter `1=classic, 2=fixed, 3=score, 4=sprint` to show Radio-O Classic, a fixed course, Score-O and Radio-O Sprint in that order. You can also use `foxoring` or `radio`. A matching Radio-Oracle publication supplies its own standings. Change overview diagrams separately under **Course diagrams**.
+If the XML leaves course order unclear, choose the most common **Course order**. Under **Control order by category**, enter `2=any` to let runners in the second category visit the controls in any order. Separate multiple entries with commas, as in `2=any, 3=fixed`.
+
+To change a category heading and its results format, use **Advanced → Results format by category**. Enter `1=classic, 2=fixed, 3=score, 4=sprint` to show Radio-O Classic, a fixed course, Score-O and Radio-O Sprint in that order. You can also use `foxoring` or `radio`. A matching Radio-Oracle publication supplies its own standings. Change overview diagrams separately under **Course diagrams**.
 
 ### Reading the numbers
 
@@ -71,13 +73,13 @@ If you see **CourseData checks**, compare the two event names, IDs and start dat
 
 **What the course setter needs to export.** The event names must match. Where both exports provide them, event IDs and scheduled starts must agree. Each results class needs one identifiable course, through a course name, ID or class assignment. A multi-race file needs an unambiguous race number. The course needs a start, finish and latitude and longitude for every assigned visit. A missing beacon position, duplicate control ID or choice of alternative controls can prevent that course from being drawn. Other complete courses can still appear.
 
-**Mixed events and supplied artwork.** Under **Advanced → Class diagram type overrides**, `1=radio, 3=score` changes the first and third classes. If the organizer provides a preferred image, select CourseData and enter, for example, `2=789` under **Supplied diagram image IDs by class** to put image 789 above the second class. With CourseData selected, a gallery image can also take the place of a generated diagram when its Media Library title matches the course name, or when there is one image and one class. A PNG or JPEG works well. Sites that already allow SVG uploads can use an organizer's SVG.
+**Mixed events and supplied artwork.** Under **Advanced → Diagram type by category**, `1=radio, 3=score` draws a radio diagram for the first category and a Score-O diagram for the third. If the organizer provides a preferred image, select CourseData and use **Diagram image ID by category**. For example, enter `2=456` to assign Media Library image 456 to the second category. With CourseData selected, a gallery image can also take the place of a generated diagram when its Media Library title matches the course name, or when there is one image and one category. A PNG or JPEG works well. Sites that already allow SVG uploads can use an organizer's SVG.
 
 ### How the radio route and climb are chosen
 
-An entry under **Advanced → Organizer’s ideal radio orders** takes priority. Otherwise, a matching Radio-Oracle Classic publication can supply a recognizable ideal order. With neither, the plugin chooses the shortest route through each free-order section between its fixed checkpoints. It searches all possibilities exactly for up to 12 free visits per section. Larger sections use a route labeled **Estimated**.
+An entry under **Advanced → Ideal radio route by category** takes priority. Otherwise, a matching Radio-Oracle Classic publication can supply a recognizable ideal order. With neither, the plugin chooses the shortest route through each free-order section between its fixed checkpoints. It searches all possibilities exactly for up to 12 free visits per section. Larger sections use a route labeled **Estimated**.
 
-Enter each intermediate **control ID** from CourseData in order, including repeat visits and the beacon if assigned. The plugin adds the start and finish. In `1=41 42 B`, the first `1` means “first results class,” and `41`, `42` and `B` are control IDs. A second class can follow after a comma. Clear an entry to restore automatic or published route selection for that class. Editing an ideal order changes the diagram and its figures. Competitors' recorded punches and places come from the results file.
+Enter each intermediate **control ID** from CourseData in order, including repeat visits and the beacon if assigned. The plugin adds the start and finish. In `1=41 42 B`, the first `1` means “first category,” and `41`, `42` and `B` are control IDs. A second category can follow after a comma. Clear an entry to restore automatic or published route selection for that category. Editing an ideal order changes the diagram and its figures. Competitors' recorded punches and places come from the results file.
 
 For an edited route, the plugin adds the horizontal GPS distance of each leg from start through finish. **Climb** is the sum of uphill gains along those legs. **Effective length** is horizontal length plus ten times the climb. A 2,000 m route with 30 m of climb therefore has an effective length of 2,300 m. To recalculate climb after an edit, the plugin needs terrain elevations along **every leg in the direction traveled**. Control altitudes alone can miss an entire hill between two controls. With incomplete data it displays horizontal length alone. A measured zero climb displays as 0 m.
 
@@ -90,9 +92,9 @@ Download and unzip the practice files on your computer. The same folder contains
 1. In **Media → Add New**, upload `radio-eno.xml` (the Eno 2m practice results) and `course-diagrams.xml` (the East course).
 2. Add the results block to a draft. Select `radio-eno.xml` as the results file. Choose **Searchable results → Competitor-selected order**. You should see **10 entrants**.
 3. Under **Course diagrams**, select `course-diagrams.xml` and choose **Radio orienteering**. Leave the ideal order empty. The **Long** class gets a diagram labeled **East**, the course assigned to that class. Its automatic order is **S → Fox B → Fox A → Finish Beacon → F**, with a horizontal length of **445 m**. The example defines a course for Long only. Editors will see missing-course notices for Medium and Short.
-4. Open **Advanced** and enter `1=41 42 B` under **Organizer’s ideal radio orders**. The caption changes to **S → Fox A → Fox B → Finish Beacon → F**, **667 m**. All five points in this sample lie on one straight line, so read the caption to see the backtracking. The file supplies one overall climb and no terrain profiles for this edited route. Clearing the field restores the 445 m route.
+4. Open **Advanced** and enter `1=41 42 B` under **Ideal radio route by category**. The caption changes to **S → Fox A → Fox B → Finish Beacon → F**, **667 m**. All five points in this sample lie on one straight line, so read the caption to see the backtracking. The file supplies one overall climb and no terrain profiles for this edited route. Clearing the field restores the 445 m route.
 
-   ![WordPress block editor showing the East course caption at 667 m and the Organizer’s ideal radio orders field set to 1=41 42 B.](images/radio-order-panel.png)
+   ![WordPress block editor showing the East course caption at 667 m and the Ideal radio route by category field set to 1=41 42 B.](images/radio-order-panel.png)
 
 5. To try the publication view, upload `radio-eno-public.json`, then choose **Select public results JSON** in **Radio-Oracle publication and event files**. The header changes to **8 published results** in **3 categories**. Click **Remove public results JSON** to see the 10 XML entrants again.
 
@@ -173,12 +175,12 @@ This displays classic standings and splits. The next example creates a searchabl
 | `show_results`, `show_splits` | both `true` | Set either to `false` to hide that part of the display. |
 | `layout` | `classic` | `classic` or `modern` (searchable). |
 | `course_order` | `fixed` | `fixed` or `any` for XML splits in the searchable layout. |
-| `class_orders` | empty | Per-class split-order exceptions, e.g. `2=any, 3=fixed`. |
+| `class_orders` | empty | Control order by category, e.g. `2=any, 3=fixed`. |
 | `course_data_id` | `0` | CourseData XML attachment ID. Works in either layout. |
 | `course_type` | `auto` | Diagram type. Choose `auto`, `regular`, `radio` or `score`. |
-| `class_types` | empty | Per-class diagram types, e.g. `1=score, 2=radio`. |
-| `ideal_orders` | empty | Intermediate radio control IDs by class, e.g. `1=41 42 B`. |
-| `class_diagrams` | empty | Supplied image IDs by class, e.g. `2=789`, used with CourseData. |
+| `class_types` | empty | Diagram type by category, e.g. `1=score, 2=radio`. |
+| `ideal_orders` | empty | Intermediate radio control IDs by category, e.g. `1=41 42 B`. |
+| `class_diagrams` | empty | Diagram image ID by category, e.g. `2=456`, used with CourseData. |
 | `publication_id` | `0` | Matching Radio-Oracle event-page JSON attachment for the searchable layout. |
 | `printable_id`, `pdf_id`, `csv_id` | each `0` | Attachment IDs for printable HTML, split results PDF and split results CSV, respectively. |
 | `diagram_ids` | empty | Comma-separated gallery image IDs, e.g. `789,790`. See the image matching rules under **Add a course diagram**. |

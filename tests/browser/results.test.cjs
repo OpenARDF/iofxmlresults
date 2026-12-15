@@ -376,8 +376,12 @@ test('block editor server preview agrees with the published page', async t => {
   await layout.selectOption('classic');
   const canvas = page.frameLocator('iframe[name="editor-canvas"]');
   await canvas.locator('.iofxmlresults-summary-table').first().waitFor();
+  // With no category fields in Classic tables, the numbering explanation would be misleading.
+  await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+  assert.equal(await page.getByText(/Each category corresponds to a class/).count(), 0);
   await layout.selectOption('modern');
   await preview.waitFor();
+  await page.getByLabel('Control order by category', { exact: true }).waitFor();
   await page.getByLabel('Course order', { exact: true }).selectOption('any');
   await preview.getByRole('columnheader', { name: 'Punch order' }).first().waitFor();
   assert.equal(await preview.locator('.iof-comparison').count(), 0);
@@ -643,10 +647,16 @@ test('the editor can remove and reselect the CourseData attachment and change di
   await page.keyboard.press('Escape');
   await view.getByRole('heading').first().click();
   await page.getByRole('button', { name: 'Remove CourseData XML' }).waitFor();
-  const order = page.getByLabel('Organizer’s ideal radio orders');
+  const order = page.getByLabel('Ideal radio route by category');
   assert.equal(await order.isVisible(), false);
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
-  await page.getByLabel('Class order overrides').waitFor();
+  const categoryHelp = page.getByText(/Each category corresponds to a class in the results XML file.*starting with 1/);
+  await categoryHelp.waitFor();
+  for (const label of ['Control order', 'Results format', 'Diagram type', 'Ideal radio route', 'Diagram image ID']) {
+    await page.getByLabel(label + ' by category', { exact: true }).waitFor();
+  }
+  await page.getByText(/Enter 2=any to let runners in the second category/).waitFor();
+  await page.getByText(/Enter 2=456 to assign Media Library image 456/).waitFor();
   const caption = view.locator('figure figcaption');
   // The XML also declares 500 m and 12 m climb, but there are no terrain profiles for these edits.
   for (const [ids, length] of [['41 42 B', 667], ['42 41 B', 445]]) {
@@ -656,6 +666,9 @@ test('the editor can remove and reselect the CourseData attachment and change di
   }
   await page.getByRole('button', { name: 'Remove CourseData XML' }).click();
   await view.locator('figure').waitFor({ state: 'detached' });
+  // Results settings still use XML category numbers without an attached course.
+  assert.equal(await order.count(), 0);
+  assert.equal(await categoryHelp.isVisible(), true);
   await page.getByRole('button', { name: 'Select CourseData XML' }).click();
   const dialog = page.getByRole('dialog').last();
   await dialog.getByRole('tab', { name: 'Media Library' }).click();
