@@ -12,6 +12,18 @@ $radio = browser_fixture( 'radio-eno.xml' );
 $score = browser_fixture( 'score-o.xml' );
 results_page( 'fixed', results_block( $fixed ) );
 results_page( 'radio', results_block( $radio, array( 'courseOrder' => 'any' ) ) );
+// Exercise the XML-only settings used for each event. Gray Owl needs radio
+// detection by category, while Eno 2m derives fox counts from Classic roles.
+foreach ( array( 'eno-2m' => 'classic', 'eno-score' => 'auto', 'gray-owl' => 'radio' ) as $event => $mode ) {
+	$pair = array();
+	foreach ( array( 'results', 'courses' ) as $kind ) {
+		$file = $event . '-' . $kind . '.xml';
+		$pair[ $kind ] = browser_fixture( $file, file_get_contents( __DIR__ . '/../fixtures/events/' . $file ) );
+	}
+	results_page( $event, results_block( $pair['results'], array(
+		'courseAttachmentId' => $pair['courses'], 'presentation' => $mode,
+	) ) );
+}
 $mixed = browser_fixture( 'mixed-radio.xml' );
 results_page( 'mixed-radio', results_block( $mixed, array( 'presentation' => 'radio' ) ) );
 $pair_xml = file_get_contents( __DIR__ . '/../fixtures/mixed-courses.xml' );

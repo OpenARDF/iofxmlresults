@@ -1,0 +1,563 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CourseData xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0" creator="Condes version 11.1.0">
+  <Event>
+    <Name>Gray Owl Radio-O and Orienteering 26-12-12</Name>
+  </Event>
+  <RaceCourseData>
+    <Map>
+      <Scale>10000</Scale>
+      <MapPositionTopLeft x="73.27" y="320.08" />
+      <MapPositionBottomRight x="441.26" y="32.74" />
+    </Map>
+    <Control type="Control">
+      <Id>40</Id>
+      <Position lng="-77.5843294009" lat="36.8267057908" />
+      <MapPosition x="332.64" y="160.78" />
+    </Control>
+    <Control type="Control">
+      <Id>41</Id>
+      <Position lng="-77.5911280218" lat="36.8229026126" />
+      <MapPosition x="265.48" y="128.22" />
+    </Control>
+    <Control type="Control">
+      <Id>42</Id>
+      <Position lng="-77.5988734619" lat="36.8205197825" />
+      <MapPosition x="192.18" y="112.52" />
+    </Control>
+    <Control type="Control">
+      <Id>43</Id>
+      <Position lng="-77.5950474312" lat="36.8257816309" />
+      <MapPosition x="235.13" y="165.08" />
+    </Control>
+    <Control type="Control">
+      <Id>44</Id>
+      <Position lng="-77.5998431748" lat="36.8280159543" />
+      <MapPosition x="195.87" y="196.05" />
+    </Control>
+    <Control type="Control">
+      <Id>45</Id>
+      <Position lng="-77.5980823224" lat="36.8330633122" />
+      <MapPosition x="219.97" y="249.04" />
+    </Control>
+    <Control type="Control">
+      <Id>46</Id>
+      <Position lng="-77.5957573442" lat="36.8302401318" />
+      <MapPosition x="236.13" y="214.94" />
+    </Control>
+    <Control type="Control">
+      <Id>47</Id>
+      <Position lng="-77.5897794679" lat="36.8280505656" />
+      <MapPosition x="286.05" y="182.87" />
+    </Control>
+    <Control type="Control">
+      <Id>48</Id>
+      <Position lng="-77.5962619572" lat="36.8330325803" />
+      <MapPosition x="236.22" y="246.25" />
+    </Control>
+    <Control type="Control">
+      <Id>49</Id>
+      <Position lng="-77.5919028876" lat="36.8240053625" />
+      <MapPosition x="260.36" y="141.36" />
+    </Control>
+    <Control type="Control">
+      <Id>99</Id>
+      <Position lng="-77.5834274712" lat="36.8309344782" />
+      <MapPosition x="347.69" y="205.95" />
+    </Control>
+    <Control type="Control">
+      <Id>121</Id>
+      <Position lng="-77.5824426418" lat="36.8317655408" />
+      <MapPosition x="357.88" y="213.74" />
+    </Control>
+    <Control type="Control">
+      <Id>141</Id>
+      <Position lng="-77.5845506005" lat="36.8304967015" />
+      <MapPosition x="336.91" y="202.66" />
+    </Control>
+    <Control type="Control">
+      <Id>142</Id>
+      <Position lng="-77.5822876012" lat="36.8309239065" />
+      <MapPosition x="357.88" y="204.30" />
+    </Control>
+    <Control type="Control">
+      <Id>143</Id>
+      <Position lng="-77.5812096836" lat="36.8313889495" />
+      <MapPosition x="368.30" y="207.95" />
+    </Control>
+    <Control type="Control">
+      <Id>144</Id>
+      <Position lng="-77.5835301180" lat="36.8297394646" />
+      <MapPosition x="344.80" y="192.98" />
+    </Control>
+    <Control type="Control">
+      <Id>145</Id>
+      <Position lng="-77.5817201694" lat="36.8300372413" />
+      <MapPosition x="361.50" y="193.81" />
+    </Control>
+    <Control type="Control">
+      <Id>171</Id>
+      <Position lng="-77.5817995276" lat="36.8326093246" />
+      <MapPosition x="365.03" y="222.13" />
+    </Control>
+    <Control type="Control">
+      <Id>172</Id>
+      <Position lng="-77.5816702913" lat="36.8336417121" />
+      <MapPosition x="367.89" y="233.28" />
+    </Control>
+    <Control type="Control">
+      <Id>173</Id>
+      <Position lng="-77.5807972840" lat="36.8345045429" />
+      <MapPosition x="377.13" y="241.57" />
+    </Control>
+    <Control type="Control">
+      <Id>174</Id>
+      <Position lng="-77.5828460575" lat="36.8325675545" />
+      <MapPosition x="355.59" y="223.08" />
+    </Control>
+    <Control type="Control">
+      <Id>175</Id>
+      <Position lng="-77.5808161951" lat="36.8331639586" />
+      <MapPosition x="374.75" y="226.89" />
+    </Control>
+    <Control type="Control">
+      <Id>181</Id>
+      <Position lng="-77.5977081847" lat="36.8191768353" />
+      <MapPosition x="200.40" y="96.22" />
+    </Control>
+    <Control type="Control">
+      <Id>182</Id>
+      <Position lng="-77.5953906363" lat="36.8267532733" />
+      <MapPosition x="233.66" y="176.20" />
+    </Control>
+    <Control type="Control">
+      <Id>183</Id>
+      <Position lng="-77.5896467982" lat="36.8289000881" />
+      <MapPosition x="288.64" y="192.01" />
+    </Control>
+    <Control type="Control">
+      <Id>184</Id>
+      <Position lng="-77.5863181175" lat="36.8262756497" />
+      <MapPosition x="314.12" y="158.74" />
+    </Control>
+    <Control type="Control">
+      <Id>185</Id>
+      <Position lng="-77.5989483958" lat="36.8310487725" />
+      <MapPosition x="208.89" y="228.11" />
+    </Control>
+    <Control type="Finish">
+      <Id>F</Id>
+      <Position lng="-77.5830244932" lat="36.8315537437" />
+      <MapPosition x="352.32" y="212.20" />
+    </Control>
+    <Control type="Start">
+      <Id>S</Id>
+      <Position lng="-77.5832360970" lat="36.8292586234" />
+      <MapPosition x="346.64" y="187.31" />
+    </Control>
+    <Control type="Start">
+      <Id>SS</Id>
+      <Position lng="-77.5816334983" lat="36.8321684364" />
+      <MapPosition x="365.79" y="217.07" />
+    </Control>
+    <Course>
+      <Name>80m 3</Name>
+      <CourseControl type="Start" randomOrder="true">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>99</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>182</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>183</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>184</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Finish" randomOrder="true">
+        <Control>F</Control>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>80m 4</Name>
+      <CourseControl type="Start" randomOrder="true">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>99</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>182</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>183</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>184</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>185</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Finish" randomOrder="true">
+        <Control>F</Control>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>80m 5</Name>
+      <CourseControl type="Start" randomOrder="true">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>99</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>181</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>182</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>183</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>184</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>185</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Finish" randomOrder="true">
+        <Control>F</Control>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Blue</Name>
+      <Length>8075</Length>
+      <Climb>0</Climb>
+      <CourseControl type="Start">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>41</Control>
+        <LegLength>1004</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>49</Control>
+        <LegLength>141</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>43</Control>
+        <LegLength>346</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>46</Control>
+        <LegLength>499</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>44</Control>
+        <LegLength>445</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>42</Control>
+        <LegLength>836</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>47</Control>
+        <LegLength>1173</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>44</Control>
+        <LegLength>911</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>45</Control>
+        <LegLength>582</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>48</Control>
+        <LegLength>165</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>46</Control>
+        <LegLength>313</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>40</Control>
+        <LegLength>1107</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>99</Control>
+        <LegLength>476</LegLength>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>F</Control>
+        <LegLength>78</LegLength>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Brown</Name>
+      <Length>3800</Length>
+      <Climb>0</Climb>
+      <CourseControl type="Start">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>40</Control>
+        <LegLength>300</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>41</Control>
+        <LegLength>746</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>49</Control>
+        <LegLength>141</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>43</Control>
+        <LegLength>346</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>44</Control>
+        <LegLength>500</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>46</Control>
+        <LegLength>445</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>47</Control>
+        <LegLength>593</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>99</Control>
+        <LegLength>658</LegLength>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>F</Control>
+        <LegLength>78</LegLength>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Green</Name>
+      <Length>5775</Length>
+      <Climb>0</Climb>
+      <CourseControl type="Start">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>41</Control>
+        <LegLength>1004</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>49</Control>
+        <LegLength>141</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>42</Control>
+        <LegLength>740</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>43</Control>
+        <LegLength>679</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>44</Control>
+        <LegLength>500</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>45</Control>
+        <LegLength>582</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>48</Control>
+        <LegLength>165</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>46</Control>
+        <LegLength>313</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>40</Control>
+        <LegLength>1107</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>99</Control>
+        <LegLength>476</LegLength>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>F</Control>
+        <LegLength>78</LegLength>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Red</Name>
+      <Length>6725</Length>
+      <Climb>0</Climb>
+      <CourseControl type="Start">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>41</Control>
+        <LegLength>1004</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>49</Control>
+        <LegLength>141</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>47</Control>
+        <LegLength>488</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>44</Control>
+        <LegLength>911</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>42</Control>
+        <LegLength>836</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>43</Control>
+        <LegLength>679</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>45</Control>
+        <LegLength>853</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>48</Control>
+        <LegLength>165</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>46</Control>
+        <LegLength>313</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>47</Control>
+        <LegLength>593</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>99</Control>
+        <LegLength>658</LegLength>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>F</Control>
+        <LegLength>78</LegLength>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Radio Sprint</Name>
+      <CourseControl type="Start" randomOrder="true">
+        <Control>SS</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>99</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>121</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>141</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>142</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>143</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>144</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>145</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>171</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>172</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>173</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>174</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>175</Control>
+        <Score>10</Score>
+      </CourseControl>
+      <CourseControl type="Finish" randomOrder="true">
+        <Control>F</Control>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Tan</Name>
+      <Length>3350</Length>
+      <Climb>0</Climb>
+      <CourseControl type="Start">
+        <Control>S</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>40</Control>
+        <LegLength>300</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>41</Control>
+        <LegLength>746</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>49</Control>
+        <LegLength>141</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>43</Control>
+        <LegLength>346</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>46</Control>
+        <LegLength>499</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>47</Control>
+        <LegLength>593</LegLength>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>99</Control>
+        <LegLength>658</LegLength>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>F</Control>
+        <LegLength>78</LegLength>
+      </CourseControl>
+    </Course>
+  </RaceCourseData>
+</CourseData>

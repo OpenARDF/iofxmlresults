@@ -216,6 +216,8 @@ require_once __DIR__ . '/test-radio-routes.php';
 check_radio_routes();
 require_once __DIR__ . '/test-course-pairing.php';
 check_course_pairing();
+require_once __DIR__ . '/test-events.php';
+check_event_pairs();
 
 $course_only_xml = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>CourseData Test</Name></Event><RaceCourseData><Course><Name>TestCourse</Name><Length>1500</Length><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl><CourseControl type="Finish"><Control>F</Control></CourseControl></Course></RaceCourseData></CourseData>';
 $course_only     = IOFXMLResults_Parser::parse_xml_strings( array( $course_only_xml ) );
