@@ -26,6 +26,9 @@ if ( ! function_exists( 'esc_html' ) ) {
 if ( ! function_exists( 'esc_attr' ) ) {
 	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
 }
+if ( ! function_exists( 'esc_attr_e' ) ) {
+	function esc_attr_e( $text, $domain = 'default' ) { echo esc_attr( $text ); }
+}
 if ( ! function_exists( 'wp_parse_args' ) ) {
 	function wp_parse_args( $args, $defaults = array() ) { return array_merge( $defaults, (array) $args ); }
 }
@@ -186,7 +189,35 @@ $wrong_root = IOFXMLResults_Parser::parse_xml_string( '<OtherRoot xmlns="http://
 assert_true( is_wp_error( $wrong_root ), 'Unsupported root returns WP_Error' );
 assert_same( 'iofxmlresults_unsupported_root', $wrong_root->get_error_code(), 'Unsupported root error code' );
 
-$course_only_xml = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><RaceCourseData><Course><Name>TestCourse</Name><Length>1500</Length><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl><CourseControl type="Finish"><Control>F</Control></CourseControl></Course></RaceCourseData></CourseData>';
+echo sprintf( "Original v1.1.0 assertions: %d passed, %d failed.\n", $passed, $failed );
+require_once __DIR__ . '/test-checkpoint-baseline.php';
+check_fixed_order_standings( $html );
+check_score_fixture();
+check_radio_fixture();
+echo sprintf( "Checkpoint 1 baseline: %d passed, %d failed.\n", $passed, $failed );
+
+require_once __DIR__ . '/test-parser-observations.php';
+check_parser_observations( $data );
+check_parser_scores();
+check_parser_cache( $data );
+
+require_once __DIR__ . '/test-leg-rankings.php';
+check_fixed_leg_rankings();
+check_score_leg_rankings();
+check_radio_leg_rankings();
+check_uncertain_leg_rankings();
+check_in_progress_finish();
+
+require_once __DIR__ . '/test-publication.php';
+check_radio_publication();
+require_once __DIR__ . '/test-course-diagrams.php';
+check_course_diagrams();
+require_once __DIR__ . '/test-radio-routes.php';
+check_radio_routes();
+require_once __DIR__ . '/test-course-pairing.php';
+check_course_pairing();
+
+$course_only_xml = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>CourseData Test</Name></Event><RaceCourseData><Course><Name>TestCourse</Name><Length>1500</Length><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl><CourseControl type="Finish"><Control>F</Control></CourseControl></Course></RaceCourseData></CourseData>';
 $course_only     = IOFXMLResults_Parser::parse_xml_strings( array( $course_only_xml ) );
 assert_true( is_wp_error( $course_only ), 'CourseData alone does not compute results' );
 assert_same( 'iofxmlresults_missing_result_list', $course_only->get_error_code(), 'CourseData alone returns missing_result_list' );
@@ -226,7 +257,7 @@ assert_same( 2310, $files_cd_first['classes'][0]['ideal_total'], '01_White ideal
 assert_same( 242, $files_cd_first['classes'][0]['controls'][0]['leg_length'], '01_White leg_length from CourseData fixture populated' );
 
 // 10. Verify a punch on another course's control (85 from 02_Yellow) by a 01_White participant is NOT added to 01_White's splits table.
-$white_extra_other_course_xml = '<ResultList xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>Extra Other Course Control</Name><StartTime><Date>2026-12-09</Date></StartTime></Event><ClassResult><Class><Name>01_White</Name></Class><PersonResult><Person><Name><Given>Runner</Given><Family>Stray</Family></Name></Person><Result><Time>2500</Time><TimeBehind>0</TimeBehind><Position>1</Position><Status>OK</Status><SplitTime><ControlCode>54</ControlCode><Time>175</Time></SplitTime><SplitTime><ControlCode>72</ControlCode><Time>254</Time></SplitTime><SplitTime><ControlCode>85</ControlCode><Time>350</Time></SplitTime><SplitTime><ControlCode>31</ControlCode><Time>506</Time></SplitTime><SplitTime><ControlCode>35</ControlCode><Time>743</Time></SplitTime><SplitTime><ControlCode>40</ControlCode><Time>970</Time></SplitTime><SplitTime><ControlCode>76</ControlCode><Time>1132</Time></SplitTime><SplitTime><ControlCode>36</ControlCode><Time>1439</Time></SplitTime><SplitTime><ControlCode>37</ControlCode><Time>1859</Time></SplitTime><SplitTime><ControlCode>41</ControlCode><Time>2120</Time></SplitTime><SplitTime><ControlCode>50</ControlCode><Time>2251</Time></SplitTime><ControlCard>1000099</ControlCard></Result></PersonResult></ClassResult></ResultList>';
+$white_extra_other_course_xml = '<ResultList xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>Test Forest (Nov 2026)</Name><StartTime><Date>2026-12-09</Date></StartTime></Event><ClassResult><Class><Name>01_White</Name></Class><PersonResult><Person><Name><Given>Runner</Given><Family>Stray</Family></Name></Person><Result><Time>2500</Time><TimeBehind>0</TimeBehind><Position>1</Position><Status>OK</Status><SplitTime><ControlCode>54</ControlCode><Time>175</Time></SplitTime><SplitTime><ControlCode>72</ControlCode><Time>254</Time></SplitTime><SplitTime><ControlCode>85</ControlCode><Time>350</Time></SplitTime><SplitTime><ControlCode>31</ControlCode><Time>506</Time></SplitTime><SplitTime><ControlCode>35</ControlCode><Time>743</Time></SplitTime><SplitTime><ControlCode>40</ControlCode><Time>970</Time></SplitTime><SplitTime><ControlCode>76</ControlCode><Time>1132</Time></SplitTime><SplitTime><ControlCode>36</ControlCode><Time>1439</Time></SplitTime><SplitTime><ControlCode>37</ControlCode><Time>1859</Time></SplitTime><SplitTime><ControlCode>41</ControlCode><Time>2120</Time></SplitTime><SplitTime><ControlCode>50</ControlCode><Time>2251</Time></SplitTime><ControlCard>1000099</ControlCard></Result></PersonResult></ClassResult></ResultList>';
 $other_course_parsed          = IOFXMLResults_Parser::parse_xml_strings( array( file_get_contents( $course_fixture_path ), $white_extra_other_course_xml ) );
 assert_true( ! is_wp_error( $other_course_parsed ), '01_White with stray 02_Yellow control 85 parses cleanly' );
 
@@ -317,7 +348,7 @@ assert_true( false === strpos( $html, 'iofxmlresults-score-table' ), 'Fixed-orde
 assert_true( false === strpos( $html, 'Tap here' ), 'Fixed-order event does NOT render Tap here' );
 
 // 13. Verify Score-O event with randomOrder="true" on <Course> and NO <Score> element in ResultList.
-$no_score_cd = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><RaceCourseData><Course randomOrder="true"><Name>ScoreNoPts</Name><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl></Course></RaceCourseData></CourseData>';
+$no_score_cd = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>No Score Event</Name></Event><RaceCourseData><Course randomOrder="true"><Name>ScoreNoPts</Name><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl></Course></RaceCourseData></CourseData>';
 $no_score_rl = '<ResultList xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>No Score Event</Name></Event><ClassResult><Class><Name>ScoreNoPts</Name></Class><PersonResult><Person><Name><Given>A</Given><Family>B</Family></Name></Person><Result><Time>300</Time><Position>1</Position><Status>OK</Status><SplitTime><ControlCode>32</ControlCode><Time>100</Time></SplitTime><SplitTime><ControlCode>31</ControlCode><Time>220</Time></SplitTime></Result></PersonResult></ClassResult></ResultList>';
 $no_score_parsed = IOFXMLResults_Parser::parse_xml_strings( array( $no_score_cd, $no_score_rl ) );
 assert_true( ! is_wp_error( $no_score_parsed ), 'Score-O without <Score> parses cleanly' );
