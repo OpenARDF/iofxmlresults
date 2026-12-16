@@ -206,7 +206,8 @@ class IOFXMLResults_Radio {
 		return is_string( $value ) && preg_match( '/^[0-9]+$/D', trim( $value ) ) ? (int) $value : null;
 	}
 
-	private static function seconds( $value ) {
+	/** Interpret the published clock identically in standings and their XML download. */
+	public static function seconds( $value ) {
 		if ( ! preg_match( '/^(?:(\d+):)?(\d+):([0-5]\d)$/D', trim( $value ), $parts ) ) {
 			return null;
 		}

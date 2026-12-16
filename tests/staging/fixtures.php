@@ -42,6 +42,7 @@ function staging_candidate_pages( $fixed, $large ) {
 	}
 	$json = wp_insert_attachment( array( 'post_title' => 'Eno publication', 'post_mime_type' => 'application/json' ), $upload['file'] );
 	return array(
+		'guide' => director_guide_page(),
 		'fixed' => results_page( 'new-fixed', results_block( $fixed ) ),
 		'radio' => results_page( 'new-radio', results_block( $radio, array( 'courseOrder' => 'any', 'publicationId' => $json ) ) ),
 		'score' => results_page( 'new-score', '[iofxmlresults layout="modern" course_order="any" file="' . wp_get_attachment_url( $score ) . '"]' ),

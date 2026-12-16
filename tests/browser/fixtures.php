@@ -10,6 +10,9 @@ function browser_fixture( $file, $xml = null ) {
 function results_block( $id, $attrs = array() ) {
 	return '<!-- wp:iofxmlresults/results ' . wp_json_encode( array_merge( array( 'attachmentId' => $id, 'layout' => 'modern' ), $attrs ) ) . ' /-->';
 }
+function director_guide_page() {
+	return results_page( 'director-guide', '<!-- wp:shortcode -->[iofxmlresults_doc file="event-director-guide.md"]<!-- /wp:shortcode -->' );
+}
 function results_page( $slug, $content ) {
 	$id = wp_insert_post( array( 'post_type' => 'page', 'post_title' => $slug, 'post_name' => $slug, 'post_status' => 'publish', 'post_content' => $content ), true );
 	if ( is_wp_error( $id ) ) {

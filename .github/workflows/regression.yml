@@ -96,6 +96,7 @@ jobs:
         with:
           name: rehearsed-plugin-zip
           path: ${{ runner.temp }}/candidate.zip
+          if-no-files-found: error
 
   mysql:
     name: ZIP replacement on MySQL
@@ -103,7 +104,9 @@ jobs:
     timeout-minutes: 10
     services:
       mysql:
-        image: mysql:8.4
+        # Docker Hub can rate-limit hosted runners before tests start. Use its
+        # Google mirror first and the same image on Docker Hub if a retry is needed.
+        image: ${{ github.run_attempt == '1' && 'mirror.gcr.io' || 'docker.io' }}/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
         env:
           MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
           MYSQL_DATABASE: staging

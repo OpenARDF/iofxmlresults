@@ -12,13 +12,20 @@ function review_attachment( $name, $mime, $bytes ) {
 $raw = file_get_contents( __DIR__ . '/../fixtures/radio-eno-public.json' );
 $companion = review_attachment( 'public-results.json', 'application/json', $raw );
 $options = array( 'courseOrder' => 'any', 'publicationId' => $companion );
-results_page( 'published-eno', results_block( $radio, $options ) );
+results_page( 'published-eno', results_block( $radio, $options + array( 'allowXmlDownload' => true ) ) );
 results_page( 'eno-xml-shortcode', '[iofxmlresults layout="modern" course_order="any" id="' . $radio . '"]' );
 $wrong = review_attachment( 'other-event.json', 'application/json', str_replace( '2026-12-05T10:00', '2026-12-05T12:00', $raw ) );
-results_page( 'wrong-publication', results_block( $radio, array_merge( $options, array( 'publicationId' => $wrong ) ) ) );
+results_page( 'wrong-publication', results_block( $radio, array_merge( $options, array( 'publicationId' => $wrong, 'showCards' => true, 'allowXmlDownload' => true ) ) ) );
 $invalid = review_attachment( 'invalid.json', 'application/json', '{' );
 results_page( 'malformed-publication', results_block( $radio, array_merge( $options, array( 'publicationId' => $invalid ) ) ) );
 
+// A presentation or layout change must never replace a selected publication with XML entrants.
+results_page( 'publication-choices',
+	results_block( $radio, array( 'layout' => 'classic', 'publicationId' => $companion ) ) .
+	results_block( $radio, array( 'presentation' => 'score', 'publicationId' => $invalid ) ) .
+	' [iofxmlresults id="' . $radio . '" presentation="fixed" radio_publication_id="' . $wrong . '" show_cards="true" allow_xml_download="true"]' .
+	' [iofxmlresults id="' . $radio . '" publication_id="missing"]'
+);
 $variant = json_decode( $raw );
 $variant->categories[0]->results[1]->competitor = 'Long Runner 1';
 $variant->categories[0]->results[1]->bib = '009';

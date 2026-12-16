@@ -51,11 +51,47 @@ class IOFXMLResults_DB {
 		return false !== $wpdb->query( $sql );
 	}
 
+	/** Track only external cache entries that cannot be found in the options table. */
+	public static function remember( $key, $value ) {
+		if ( wp_using_ext_object_cache() ) {
+			$keys = array_filter( get_option( 'iofxmlresults_transients', array() ), static function ( $expiry ) {
+				return $expiry > time();
+			} );
+			$keys[ $key ] = time() + DAY_IN_SECONDS;
+			update_option( 'iofxmlresults_transients', $keys, false );
+		}
+		set_transient( $key, $value, DAY_IN_SECONDS );
+	}
+
+	/** Deleting an event source also invalidates mixed-file caches that reference it. */
+	public static function removing( $id ) {
+		if ( in_array( get_post_mime_type( $id ), array( 'application/xml', 'text/xml', 'application/json' ), true ) ||
+			metadata_exists( 'post', $id, '_iofxmlresults_source_v1' ) ) {
+			self::clear_all_data();
+		}
+	}
+
 	/**
 	 * Delete all rows from the <wp-prefix>-iofxmlresults table.
 	 */
 	public static function clear_all_data() {
 		global $wpdb;
+
+		// Match only this plugin's hashed keys, including those left by earlier releases.
+		$names = $wpdb->get_col( $wpdb->prepare(
+			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+			$wpdb->esc_like( '_transient_iof_public_' ) . '%', $wpdb->esc_like( '_transient_iof_diagram_' ) . '%'
+		) );
+		$keys = array_keys( get_option( 'iofxmlresults_transients', array() ) );
+		foreach ( $names as $name ) {
+			$keys[] = substr( $name, strlen( '_transient_' ) );
+		}
+		foreach ( array_unique( $keys ) as $key ) {
+			if ( preg_match( '/^iof_(public|diagram)_[0-9a-f]{64}$/D', $key ) ) {
+				delete_transient( $key );
+			}
+		}
+		delete_option( 'iofxmlresults_transients' );
 
 		$table_name = self::get_table_name();
 		$exists     = $wpdb->get_var(

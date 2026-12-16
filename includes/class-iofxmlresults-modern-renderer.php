@@ -64,9 +64,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 				<?php if ( '' !== $data['event_date'] ) : ?>
 					<time><?php echo esc_html( $data['event_date'] ); ?></time>
 				<?php endif; ?></div>
-				<?php if ( ! empty( $args['xml_url'] ) ) : ?>
-					<a class="iof-download" href="<?php echo esc_url( $args['xml_url'] ); ?>" download><?php esc_html_e( 'Download XML file', 'iofxmlresults' ); ?></a>
-				<?php endif; ?>
+				<?php self::download( $data, $classes, $args ); ?>
 			</header>
 			<dl class="iof-counts">
 				<div><dt><?php echo $publication ? esc_html__( 'Published results', 'iofxmlresults' ) : esc_html__( 'Entrants', 'iofxmlresults' ); ?></dt><dd><?php echo (int) $count; ?></dd></div>
@@ -125,7 +123,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 		$fields = array(
 			'awardLevel' => __( 'Award', 'iofxmlresults' ), 'awardPlace' => __( 'Award place', 'iofxmlresults' ),
 			'overallPlace' => __( 'Overall place', 'iofxmlresults' ), 'competitor' => __( 'Competitor', 'iofxmlresults' ),
-			'club' => __( 'Club', 'iofxmlresults' ), 'personId' => __( 'Person ID', 'iofxmlresults' ),
+			'club' => __( 'Club', 'iofxmlresults' ),
 			'points' => __( 'Points', 'iofxmlresults' ), 'runtime' => __( 'Runtime', 'iofxmlresults' ),
 		);
 		foreach ( $groups as $key => $title ) {
@@ -203,7 +201,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 							<?php if ( $args['show_results'] && '' !== $runner['bib'] ) : ?>
 								<small><?php printf( esc_html__( 'Bib %s', 'iofxmlresults' ), esc_html( $runner['bib'] ) ); ?></small>
 							<?php endif; ?>
-							<?php if ( $args['show_results'] && '' !== $runner['card'] ) : ?><small><?php printf( esc_html__( 'Card %s', 'iofxmlresults' ), esc_html( $runner['card'] ) ); ?></small><?php endif; ?>
+							<?php if ( $args['show_results'] && $args['show_cards'] && '' !== $runner['card'] ) : ?><small><?php printf( esc_html__( 'Card %s', 'iofxmlresults' ), esc_html( $runner['card'] ) ); ?></small><?php endif; ?>
 						</td>
 						<?php if ( $args['show_results'] ) : ?>
 							<?php self::cell( __( 'Status', 'iofxmlresults' ), $published ? $runner['status'] : ( 'OK' === $runner['status'] ? 'OK' : self::format_runner_result_time( $runner ) ) ); ?>
@@ -259,7 +257,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 									<?php self::radio_route( $runner, $class['course_map'] ); ?>
 								<?php elseif ( ! empty( $runner['route_points'] ) ) : ?>
 									<div class="iofxmlresults-score-route-svg">
-										<?php echo self::render_score_route_svg( $runner['route_points'], $runner['name'], $class['course_map']['true_north'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+										<?php echo self::render_score_route_svg( $runner['route_points'], $runner['name'], $class['course_map'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 									</div>
 								<?php endif; ?>
 							</div>
@@ -368,7 +366,7 @@ class IOFXMLResults_Modern_Renderer extends IOFXMLResults_Renderer {
 	private static function radio_route( array $runner, $map ) {
 		$points = array_filter( $runner['route_points'] );
 		if ( count( $points ) >= 2 ) {
-			echo '<figure class="iof-runner-route">' . self::render_score_route_svg( $runner['route_points'], $runner['name'], ! empty( $map['true_north'] ), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the SVG renderer.
+			echo '<figure class="iof-runner-route">' . self::render_score_route_svg( $runner['route_points'], $runner['name'], $map, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the SVG renderer.
 			if ( in_array( 'fast', array_column( $points, 'phase' ), true ) ) {
 				echo '<figcaption>' . esc_html__( 'Slow loop (solid), fast loop (dashed), finish (dotted)', 'iofxmlresults' ) . '</figcaption>';
 			}

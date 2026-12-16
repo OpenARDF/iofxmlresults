@@ -17,6 +17,8 @@ jobs:
   release:
     needs: regression
     runs-on: ubuntu-latest
+    env:
+      PLUGIN_ZIP: build/iofxmlresults.zip
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -24,10 +26,13 @@ jobs:
       - name: Build WordPress plugin zip
         run: |
           mkdir -p build
-          git archive --format=zip --prefix=iofxmlresults/ -o build/iofxmlresults.zip HEAD
+          git archive --format=zip --prefix=iofxmlresults/ -o "$PLUGIN_ZIP" HEAD
+          test -s "$PLUGIN_ZIP"
+          unzip -tq "$PLUGIN_ZIP"
 
       - name: Upload iofxmlresults.zip to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: iofxmlresults.zip
+          files: ${{ env.PLUGIN_ZIP }}
+          fail_on_unmatched_files: true

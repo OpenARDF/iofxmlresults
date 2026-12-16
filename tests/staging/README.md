@@ -1,4 +1,18 @@
-# Checkpoint 6 staging rehearsal
+# Staging and upgrade checks
+
+## Evaluating 1.2.5o
+
+Use a disposable site. The ZIP named `rehearsed-plugin-zip` in the matching GitHub Actions run contains the installable `candidate.zip`. Extract the outer ZIP once. The [WordPress Administrator’s Guide](../../docs/wordpress-administrator-guide.md#protect-event-sources) describes the consequences of protecting existing files.
+
+1. Back up the database and uploads as a pair. Use separate copies of the event files for the upgrade and protection tests. Leave the rollback reference files untouched.
+2. Check a page and a post under **Tools → IOF Results**. Protect the listed sources. Verify placeholders at the old URLs while signed out, compare the standings and diagrams, then compare the administrator downloads byte for byte with the originals.
+3. Remove a disposable results post. Verify that an administrator can still use **Download original** in the Media Library. Verify that a user without the required permissions cannot download it.
+4. [Display the Event Director’s Guide](../../docs/wordpress-administrator-guide.md#show-the-guides-on-your-site) from the installed ZIP. Download its practice files, check the illustrations and follow a link to a section in another guide.
+5. Confirm that clearing results caches preserves the sources, and that uninstall leaves protected attachments recoverable after reinstalling a compatible version. Versions before 1.2.5l cannot read these stored originals.
+
+The [MySQL checks](privacy.php) cover paired Eno and Gray Owl files, older JSON, upload permissions and protected attachments. The [browser tests](../browser/README.md) check the editor and visitor experience. The results below document the earlier checkpoint.
+
+## Original checkpoint 6 rehearsal
 
 Each site began with the upstream v1.1.0 ZIP and finished with the same ZIP on its original database. The candidate was **1.1.0a**. The installations used WordPress’s plugin ZIP upgrader. Throughout each run, both original published pages kept their post IDs, saved content and XML attachment. [Upstream v1.1.0 release](https://github.com/mibanescu/iofxmlresults/releases/tag/v1.1.0)
 

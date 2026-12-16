@@ -7,6 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { runCLI } = require('@wp-playground/cli');
 const engines = require('playwright-core');
+const { checkDirectorGuide } = require('../browser/documentation.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const [oldZip, candidateZip, output] = process.argv.slice(2);
@@ -242,8 +243,15 @@ async function main() {
 
     await install(candidate, version, true);
     Object.assign(pages, await php('echo json_encode(staging_candidate_pages(' + pages.fixedId + ',' + pages.largeId + '));'));
-    assert.deepEqual(await classicPages(page, pages), before);
-    assert.deepEqual(await classicPages(page, pages), before);
+    await page.goto(url(pages.guide));
+    await checkDirectorGuide(page);
+    // Existing pages must withhold card data without any content rewrite.
+    for (const id of [pages.block, pages.shortcode]) {
+      await page.goto(url(id));
+      const classic = page.locator('.iofxmlresults-container');
+      assert.equal(await classic.locator('.iofxmlresults-summary-table tbody tr').count(), 7);
+      assert.doesNotMatch(await classic.innerHTML(), /1000001|class="card"|iof-download/);
+    }
     const upgraded = await status();
     assert.deepEqual(upgraded.posts, oldState.posts);
     assert.equal(upgraded.xml, oldState.xml);
@@ -252,7 +260,19 @@ async function main() {
     assert.ok(Number.isInteger(cacheFormat) && cacheFormat > 0);
     assert.deepEqual(upgraded.cache, [[version, cacheFormat, upgraded.xml]]);
     assert.equal(upgraded.option, upgraded.header);
+    // Use the same front-page template, title and viewport for the six-column image baseline.
+    const originals = await php('echo json_encode(array_map(function($id){return get_post_field("post_content",$id,"raw");},array(' + pages.block + ',' + pages.shortcode + ')));');
+    const setClassicContent = async content => {
+      const payload = Buffer.from(JSON.stringify(content)).toString('base64');
+      await php('$content=json_decode(base64_decode("' + payload + '"),true); foreach(array(' + pages.block + ',' + pages.shortcode + ') as $index=>$id) {' +
+        'wp_update_post(array("ID"=>$id,"post_content"=>wp_slash($content[$index]))); } echo json_encode(true);');
+    };
+    await setClassicContent([originals[0].replace('{', '{"showCards":true,'), originals[1].replace(']', ' show_cards="true"]')]);
+    assert.deepEqual(await classicPages(page, pages), before);
+    assert.deepEqual(await classicPages(page, pages), before);
     assert.deepEqual(await classicImages(browsers.chromium, pages.block, 'upgraded'), images);
+    await setClassicContent(originals);
+    assert.deepEqual((await status()).posts, oldState.posts);
     for (const [name, browser] of Object.entries(browsers)) {
       await reader(browser, name, pages);
       await editor(browser, pages.radio);
