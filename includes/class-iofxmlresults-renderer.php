@@ -31,6 +31,8 @@ class IOFXMLResults_Renderer {
 	public static function render( array $data, array $args = array() ) {
 		$defaults = array(
 			'show_results'    => true,
+			'show_cards'      => false,
+			'allow_xml_download' => false,
 			'show_splits'     => true,
 			'show_additional' => true,
 		);
@@ -62,12 +64,13 @@ class IOFXMLResults_Renderer {
 
 		ob_start();
 		echo '<div class="iofxmlresults-container">';
+		self::download( $data, $classes, $args );
 
 		if ( $fixed && $args['show_results'] ) {
-			self::render_results_section( $event_name, $event_date, $fixed );
+			self::render_results_section( $event_name, $event_date, $fixed, $args['show_cards'] );
 		}
 		if ( $score && ( $args['show_results'] || $args['show_splits'] ) ) {
-			self::render_score_section( $event_name, $event_date, $score, $args['show_splits'], $args['show_additional'], $args['show_results'] );
+			self::render_score_section( $event_name, $event_date, $score, $args['show_splits'], $args['show_additional'], $args['show_results'], $args['show_cards'] );
 		}
 		if ( $fixed && $args['show_splits'] ) {
 			self::render_splits_section( $event_name, $event_date, $fixed, true, ! $args['show_results'], $args['show_additional'] );
@@ -75,6 +78,50 @@ class IOFXMLResults_Renderer {
 
 		echo '</div>';
 		return ob_get_clean();
+	}
+
+	/**
+	 * Export only the rows selected by this renderer. A publication can intentionally
+	 * omit XML entrants. Build a new standings document, never a copy of the upload.
+	 * Embedding the bytes avoids a public file, a token or a second permission path.
+	 */
+	protected static function download( $data, $classes, $args ) {
+		if ( empty( $args['allow_xml_download'] ) || empty( $args['show_results'] ) || ! $classes ) {
+			return;
+		}
+		$text = static function ( $value ) {
+			return htmlspecialchars( (string) $value, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8' );
+		};
+		$xml = '<?xml version="1.0" encoding="UTF-8"?><ResultList xmlns="' . IOFXMLResults_Parser::IOF_XMLNS . '" iofVersion="3.0">';
+		$xml .= '<Event><Name>' . $text( $data['event_name'] ) . '</Name></Event>';
+		foreach ( $classes as $class ) {
+			$xml .= '<ClassResult><Class><Name>' . $text( $class['name'] ) . '</Name></Class>';
+			foreach ( $class['runners'] as $runner ) {
+				// The public display name is the only name available for some team entries.
+				$xml .= '<PersonResult><Person><Name><Family>' . $text( $runner['name'] ) . '</Family></Name></Person><Result>';
+				$time = $runner['time_sec'] ?? null;
+				$points = $runner['points'] ?? null;
+				if ( isset( $runner['published'] ) ) {
+					$points = $runner['published']->points;
+					$time = IOFXMLResults_Radio::seconds( $runner['published']->runtime );
+				}
+				if ( is_numeric( $time ) ) {
+					$xml .= '<Time>' . $text( $time ) . '</Time>';
+				}
+				if ( is_numeric( $runner['position'] ?? null ) ) {
+					$xml .= '<Position>' . (int) $runner['position'] . '</Position>';
+				}
+				$xml .= '<Status>' . $text( $runner['status'] ?: 'OK' ) . '</Status>';
+				if ( is_numeric( $points ) ) {
+					$xml .= '<Score type="Points">' . $text( $points ) . '</Score>';
+				}
+				$xml .= '</Result></PersonResult>';
+			}
+			$xml .= '</ClassResult>';
+		}
+		$payload = base64_encode( $xml . '</ResultList>' );
+		echo '<a class="iof-download" download="results.xml" href="data:application/xml;base64,' . esc_attr( $payload ) . '">' .
+			esc_html__( 'Download sanitized XML', 'iofxmlresults' ) . '</a>';
 	}
 
 	/** Assign one figure per course in display order, including when a publication reorders its classes. */
@@ -107,8 +154,9 @@ class IOFXMLResults_Renderer {
 	 * @param bool   $show_splits     Whether to show Punches & "Tap for splits" pane.
 	 * @param bool   $show_additional Whether to show additional punches inside the splits pane.
 	 * @param bool   $show_results    Whether to show standings columns.
+	 * @param bool   $show_cards      Explicit opt-in for SI card numbers.
 	 */
-	private static function render_score_section( $event_name, $event_date, array $classes, $show_splits, $show_additional, $show_results ) {
+	private static function render_score_section( $event_name, $event_date, array $classes, $show_splits, $show_additional, $show_results, $show_cards ) {
 		static $instance_counter = 0;
 		++$instance_counter;
 		?>
@@ -219,7 +267,9 @@ class IOFXMLResults_Renderer {
 							?>
 							<tr class="iofxmlresults-score-row <?php echo esc_attr( $row_parity ); ?>">
 								<?php if ( $show_results ) : ?><td class="pos"><?php echo $pos_display; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></td><?php endif; ?>
-								<td class="name"><?php echo esc_html( $runner['name'] ); ?></td>
+								<td class="name"><?php echo esc_html( $runner['name'] ); ?><?php if ( $show_results && $show_cards && '' !== $runner['card'] ) : ?>
+									<small><?php printf( esc_html__( 'Card %s', 'iofxmlresults' ), esc_html( $runner['card'] ) ); ?></small>
+								<?php endif; ?></td>
 								<?php if ( $show_results && $has_points ) : ?>
 									<td class="points"><?php echo null !== $points_val ? esc_html( (string) $points_val ) : '&#8211;'; ?></td>
 								<?php endif; ?>
@@ -344,7 +394,7 @@ class IOFXMLResults_Renderer {
 												</div>
 												<?php if ( null !== $course_map && count( $route_points ) >= 2 ) : ?>
 													<div class="iofxmlresults-score-route-svg">
-														<?php echo self::render_score_route_svg( $route_points, $runner['name'], $course_map['true_north'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+														<?php echo self::render_score_route_svg( $route_points, $runner['name'], $course_map ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 													</div>
 												<?php endif; ?>
 											</div>
@@ -366,11 +416,13 @@ class IOFXMLResults_Renderer {
 	 *
 	 * @param array  $route_points Ordered list of visited points with x/y coordinates.
 	 * @param string $runner_name  Participant name for accessibility label.
-	 * @param bool   $true_north   Whether the coordinates establish true north.
+	 * @param array  $map          Geographic reference and optional magnetic declination.
 	 * @param bool   $radio        Whether to preserve gaps and style separate Sprint phases.
 	 * @return string SVG markup.
 	 */
-	protected static function render_score_route_svg( array $route_points, $runner_name, $true_north, $radio = false ) {
+	protected static function render_score_route_svg( array $route_points, $runner_name, $map, $radio = false ) {
+		// Rotate before computing bounds. All line segments and markers use these same points.
+		$route_points = IOFXMLResults_North::rotate( $route_points, $map['declination'] ?? null );
 		$width      = 540;
 		$height     = 480;
 		$pad_left   = 26;
@@ -491,11 +543,11 @@ class IOFXMLResults_Renderer {
 					<text x="<?php echo esc_attr( (string) ( $pt['sx'] + 7 ) ); ?>" y="<?php echo esc_attr( (string) ( $pt['sy'] - 5 ) ); ?>" font-size="9" font-weight="600" font-family="sans-serif" fill="#880e4f"><?php echo esc_html( $pt['code'] ); ?></text>
 				<?php endif; ?>
 			<?php endforeach; ?>
-			<?php if ( $true_north ) : ?><g class="iofxmlresults-north-arrow" transform="translate(<?php echo (int) ( $width - 13 ); ?>, 10)">
-				<title><?php esc_html_e( 'True North', 'iofxmlresults' ); ?></title>
-				<path d="M 0,0 L 5.5,14 L 0,10 L -5.5,14 Z" fill="#111111" stroke="#111111" stroke-width="1.2" stroke-linejoin="round" />
-				<text x="0" y="24" text-anchor="middle" font-size="9" font-weight="700" font-family="sans-serif" fill="#111111">N</text>
-			</g><?php endif; ?>
+			<?php
+			if ( ! empty( $map['true_north'] ) ) {
+				IOFXMLResults_Course_Diagram::north_arrow( isset( $map['declination'] ), $width - 13 );
+			}
+			?>
 		</svg>
 		<?php
 		return preg_replace( '/>\s+</', '><', trim( ob_get_clean() ) );
@@ -507,8 +559,9 @@ class IOFXMLResults_Renderer {
 	 * @param string $event_name Event name.
 	 * @param string $event_date Event date.
 	 * @param array  $classes    Parsed classes.
+	 * @param bool   $show_cards Explicit opt-in for SI card numbers.
 	 */
-	private static function render_results_section( $event_name, $event_date, array $classes ) {
+	private static function render_results_section( $event_name, $event_date, array $classes, $show_cards ) {
 		?>
 		<header>
 			<h1><?php echo esc_html( $event_name ); ?>,<br />
@@ -535,7 +588,7 @@ class IOFXMLResults_Renderer {
 							<th class="club"><?php esc_html_e( 'Club', 'iofxmlresults' ); ?></th>
 							<th class="time"><?php esc_html_e( 'Time', 'iofxmlresults' ); ?></th>
 							<th class="loss"><?php esc_html_e( 'Behind', 'iofxmlresults' ); ?></th>
-							<th class="card"><?php esc_html_e( 'Card', 'iofxmlresults' ); ?></th>
+							<?php if ( $show_cards ) : ?><th class="card"><?php esc_html_e( 'Card', 'iofxmlresults' ); ?></th><?php endif; ?>
 						</tr>
 					</thead>
 					<tbody>
@@ -555,7 +608,7 @@ class IOFXMLResults_Renderer {
 							<td class="club"><?php echo $club_display; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></td>
 							<td class="time"><?php echo esc_html( $time_display ); ?></td>
 							<td class="loss"><?php echo esc_html( $loss_display ); ?></td>
-							<td class="card"><?php echo esc_html( $runner['card'] ); ?></td>
+							<?php if ( $show_cards ) : ?><td class="card"><?php echo esc_html( $runner['card'] ); ?></td><?php endif; ?>
 						</tr>
 					<?php endforeach; ?>
 					</tbody>

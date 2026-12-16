@@ -3,7 +3,7 @@
  * Plugin Name: IOF XML Results
  * Plugin URI: https://github.com/mibanescu/iofxmlresults
  * Description: Parses IOF XML 3.0 ResultList files from the WordPress Media Library and renders orienteering results and split-times tables.
- * Version: 1.2.5g
+ * Version: 1.2.5o
  * Author: Mihai Ibanescu <mihai.ibanescu@gmail.com>
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'IOFXMLRESULTS_VERSION', '1.2.5g' );
+define( 'IOFXMLRESULTS_VERSION', '1.2.5o' );
 define( 'IOFXMLRESULTS_PLUGIN_FILE', __FILE__ );
 define( 'IOFXMLRESULTS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'IOFXMLRESULTS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -38,6 +38,17 @@ require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-publicatio
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-course-data.php';
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-radio.php';
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/md_renderer.php';
+require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-sources.php';
+require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-privacy.php';
+
+add_filter( 'pre_move_uploaded_file', array( 'IOFXMLResults_Sources', 'before_move' ), 10, 4 );
+add_action( 'add_attachment', array( 'IOFXMLResults_Sources', 'finish_upload' ) );
+add_action( 'admin_menu', array( 'IOFXMLResults_Privacy', 'menu' ) );
+add_action( 'admin_init', array( 'IOFXMLResults_Privacy', 'policy' ) );
+add_action( 'admin_post_iofxmlresults_privacy', array( 'IOFXMLResults_Privacy', 'submit' ) );
+add_action( 'admin_post_iofxmlresults_original', array( 'IOFXMLResults_Privacy', 'download' ) );
+add_filter( 'media_row_actions', array( 'IOFXMLResults_Privacy', 'media_actions' ), 10, 2 );
+add_action( 'attachment_submitbox_misc_actions', array( 'IOFXMLResults_Privacy', 'edit_media' ) );
 
 /**
  * Plugin activation hook: create table and record current version.
@@ -53,26 +64,15 @@ register_activation_hook( __FILE__, 'iofxmlresults_activate' );
  * Check for plugin version changes on load (handles manual or automated upgrades).
  */
 add_action( 'plugins_loaded', array( 'IOFXMLResults_DB', 'maybe_upgrade' ) );
+add_action( 'delete_attachment', array( 'IOFXMLResults_DB', 'removing' ) );
 
 /**
  * Clear all cached data from <wp-prefix>-iofxmlresults when the plugin is upgraded.
  */
 add_action( 'upgrader_process_complete', array( 'IOFXMLResults_DB', 'on_upgrader_process_complete' ), 10, 2 );
 
-/**
- * Allow uploading XML results and JSON publications to the Media Library.
- *
- * @param array $mimes Allowed MIME types.
- * @return array
- */
-function iofxmlresults_upload_mimes( $mimes ) {
-	if ( ! isset( $mimes['xml'] ) ) {
-		$mimes['xml'] = 'application/xml';
-	}
-	$mimes['json'] = 'application/json';
-	return $mimes;
-}
-add_filter( 'upload_mimes', 'iofxmlresults_upload_mimes' );
+// Apply network and site restrictions after the plugin's proposed file types.
+add_filter( 'upload_mimes', array( 'IOFXMLResults_Sources', 'upload_mimes' ), 1 );
 
 /**
  * Recognize XML and JSON files in the Media Library.
@@ -85,24 +85,23 @@ add_filter( 'upload_mimes', 'iofxmlresults_upload_mimes' );
  */
 function iofxmlresults_check_filetype_and_ext( $data, $file, $filename, $mimes ) {
 	$ext = strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) );
-	if ( 'xml' === $ext ) {
-		$data['ext']  = 'xml';
-		$data['type'] = 'application/xml';
+	if ( ! in_array( $ext, array( 'xml', 'json' ), true ) ) {
+		return $data;
 	}
-	// WordPress can detect JSON as plain text. Respect the site's effective MIME policy.
-	if ( 'json' === $ext && is_readable( $file ) && 'application/json' === wp_check_filetype( $filename, $mimes )['type'] ) {
-		$bytes = file_get_contents( $file );
-		if ( false !== $bytes ) {
-			json_decode( $bytes );
-			if ( JSON_ERROR_NONE === json_last_error() ) {
-				$data['ext']  = 'json';
-				$data['type'] = 'application/json';
-			} else {
-				$data['ext']  = false;
-				$data['type'] = false;
-			}
-		}
+	$allowed = wp_check_filetype( $filename, $mimes );
+	$types = 'xml' === $ext ? IOFXMLResults_Sources::XML : array( 'application/json' );
+	// Leave independently registered formats to core and their owning plugin.
+	if ( ! in_array( $allowed['type'], $types, true ) ) {
+		return $data;
 	}
+	$bytes = is_readable( $file ) ? IOFXMLResults_Parser::read_file( $file ) : false;
+	// A filename is insufficient. Honor the effective MIME policy, including multisite restrictions.
+	$valid = IOFXMLResults_Sources::valid( $ext, $bytes );
+	if ( ! $valid && IOFXMLResults_Sources::site_allows( $filename ) ) {
+		return $data;
+	}
+	$data['ext'] = $valid ? $ext : false;
+	$data['type'] = $valid ? $allowed['type'] : false;
 	return $data;
 }
 add_filter( 'wp_check_filetype_and_ext', 'iofxmlresults_check_filetype_and_ext', 10, 4 );
@@ -143,6 +142,21 @@ function iofxmlresults_register_assets() {
 }
 add_action( 'init', 'iofxmlresults_register_assets' );
 
+/** Keep maintenance notices out of public pages and saved block attributes. */
+function iofxmlresults_wmm_editor_settings() {
+	require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-wmm.php';
+	$last = IOFXMLResults_WMM::last_date();
+	wp_localize_script( 'iofxmlresults-block', 'iofxmlresultsWmm', array(
+		'lastDate' => $last,
+		'warning'  => sprintf(
+			/* translators: %s is the last supported date of the bundled World Magnetic Model. */
+			__( 'The World Magnetic Model (WMM) has expired. Update IOF XML Results to a version with a newer WMM. For events after %s, magnetic north uses the declination from that date.', 'iofxmlresults' ),
+			wp_date( 'F j, Y', strtotime( $last . ' UTC' ), new DateTimeZone( 'UTC' ) )
+		),
+	) );
+}
+add_action( 'enqueue_block_editor_assets', 'iofxmlresults_wmm_editor_settings' );
+
 /**
  * Register Gutenberg block.
  */
@@ -165,6 +179,9 @@ function iofxmlresults_register_block() {
 				'courseFileUrl' => array( 'type' => 'string', 'default' => '' ),
 				'courseFileName' => array( 'type' => 'string', 'default' => '' ),
 				'showAdditional' => array( 'type' => 'boolean', 'default' => true ),
+				'showCards' => array( 'type' => 'boolean', 'default' => false ),
+				'allowXmlDownload' => array( 'type' => 'boolean', 'default' => false ),
+				'magneticNorth' => array( 'type' => 'boolean', 'default' => true ),
 				'courseType' => array( 'type' => 'string', 'default' => 'auto' ),
 				'classTypes' => array( 'type' => 'string', 'default' => '' ),
 				'idealOrders' => array( 'type' => 'string', 'default' => '' ),
@@ -225,6 +242,10 @@ function iofxmlresults_render_block( $attributes ) {
 			'course_id'    => $attributes['courseAttachmentId'] ?? 0,
 			'course_file'  => $attributes['courseFileUrl'] ?? '',
 			'show_additional' => $attributes['showAdditional'] ?? true,
+			// Existing blocks opt in to neither disclosure. North retains its original default.
+			'show_cards' => true === ( $attributes['showCards'] ?? false ),
+			'allow_xml_download' => true === ( $attributes['allowXmlDownload'] ?? false ),
+			'magnetic_north' => $attributes['magneticNorth'] ?? true,
 			'course_type' => $attributes['courseType'] ?? 'auto',
 			'class_types' => $attributes['classTypes'] ?? '',
 			'ideal_orders' => $attributes['idealOrders'] ?? '',
@@ -257,6 +278,9 @@ function iofxmlresults_shortcode( $atts ) {
 			'course_id'    => 0,
 			'course_file'  => '',
 			'show_additional' => 'true',
+			'show_cards' => 'false',
+			'allow_xml_download' => 'false',
+			'magnetic_north' => 'true',
 			'course_type' => 'auto',
 			'class_types' => '',
 			'ideal_orders' => '',
@@ -294,11 +318,14 @@ function iofxmlresults_shortcode( $atts ) {
 			'course_id'    => (int) $atts['course_id'],
 			'course_file'  => $atts['course_file'],
 			'show_additional' => filter_var( $atts['show_additional'], FILTER_VALIDATE_BOOLEAN ),
+			'show_cards' => filter_var( $atts['show_cards'], FILTER_VALIDATE_BOOLEAN ),
+			'allow_xml_download' => filter_var( $atts['allow_xml_download'], FILTER_VALIDATE_BOOLEAN ),
+			'magnetic_north' => filter_var( $atts['magnetic_north'], FILTER_VALIDATE_BOOLEAN ),
 			'course_type' => $atts['course_type'],
 			'class_types' => $atts['class_types'],
 			'ideal_orders' => $atts['ideal_orders'],
 			'class_diagrams' => $atts['class_diagrams'],
-			'publication_id' => (int) $atts['publication_id'] ?: (int) $atts['radio_publication_id'],
+			'publication_id' => $atts['publication_id'] ?: $atts['radio_publication_id'],
 			'radio_publication' => ! empty( $atts['radio_publication_id'] ),
 			'presentation' => $atts['presentation'],
 			'printable_id' => (int) $atts['printable_id'],
@@ -319,72 +346,15 @@ add_shortcode( 'iofxmlresults', 'iofxmlresults_shortcode' );
  *
  * @param int    $attachment_id Attachment ID.
  * @param string $file_input    File URL or path.
- * @return array|WP_Error Array with 'path' and 'location' keys, or WP_Error.
+ * @return array|WP_Error Array with 'attachment_id', 'path' and 'location' keys, or WP_Error.
  */
 function iofxmlresults_resolve_file( $attachment_id, $file_input ) {
-	$attachment_id = (int) $attachment_id;
-	$file_input    = trim( (string) $file_input );
-
-	if ( $attachment_id > 0 ) {
-		$attached_file = get_attached_file( $attachment_id );
-		if ( $attached_file && file_exists( $attached_file ) ) {
-			return array(
-				'attachment_id' => $attachment_id,
-				'path'     => $attached_file,
-				'location' => wp_normalize_path( $attached_file ),
-			);
-		}
-		return new WP_Error( 'iofxmlresults_missing_attachment', __( 'Media Library attachment not found on disk.', 'iofxmlresults' ) );
+	$id = IOFXMLResults_Sources::id( $attachment_id, $file_input );
+	$file = IOFXMLResults_Sources::path( $id, IOFXMLResults_Sources::XML, true );
+	if ( ! $file || 'xml' !== strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) ) {
+		return new WP_Error( 'iofxmlresults_unavailable', __( 'A selected XML attachment is unavailable.', 'iofxmlresults' ) );
 	}
-
-	if ( '' === $file_input ) {
-		return new WP_Error( 'iofxmlresults_no_file', __( 'No XML file specified.', 'iofxmlresults' ) );
-	}
-
-	// If a URL was passed, try to resolve it to a Media Library attachment or uploads path.
-	if ( preg_match( '#^https?://#i', $file_input ) ) {
-		$found_id = attachment_url_to_postid( $file_input );
-		if ( $found_id > 0 ) {
-			$attached_file = get_attached_file( $found_id );
-			if ( $attached_file && file_exists( $attached_file ) ) {
-				return array(
-					'attachment_id' => $found_id,
-					'path'     => $attached_file,
-					'location' => wp_normalize_path( $attached_file ),
-				);
-			}
-		}
-
-		$upload_dir = wp_upload_dir();
-		if ( ! empty( $upload_dir['baseurl'] ) && 0 === strpos( $file_input, $upload_dir['baseurl'] ) ) {
-			$rel_path  = substr( $file_input, strlen( $upload_dir['baseurl'] ) );
-			$full_path = wp_normalize_path( $upload_dir['basedir'] . $rel_path );
-			if ( file_exists( $full_path ) ) {
-				return array(
-					'path'     => $full_path,
-					'location' => $full_path,
-				);
-			}
-		}
-
-		return new WP_Error( 'iofxmlresults_unresolvable_url', __( 'Could not resolve Media Library URL to a local file.', 'iofxmlresults' ) );
-	}
-
-	// Relative path inside wp-content/uploads or absolute path.
-	$upload_dir = wp_upload_dir();
-	$candidate  = wp_normalize_path( $file_input );
-	if ( ! file_exists( $candidate ) && ! empty( $upload_dir['basedir'] ) ) {
-		$candidate = wp_normalize_path( trailingslashit( $upload_dir['basedir'] ) . ltrim( $file_input, '/' ) );
-	}
-
-	if ( file_exists( $candidate ) ) {
-		return array(
-			'path'     => $candidate,
-			'location' => $candidate,
-		);
-	}
-
-	return new WP_Error( 'iofxmlresults_file_not_found', __( 'Specified XML file was not found.', 'iofxmlresults' ) );
+	return array( 'attachment_id' => $id, 'path' => $file, 'location' => wp_normalize_path( $file ) );
 }
 
 /**
@@ -432,11 +402,7 @@ function iofxmlresults_process_and_render( array $args ) {
 		if ( is_wp_error( $source ) ) {
 			return '<p class="iofxmlresults-error">' . esc_html( $source->get_error_message() ) . '</p>';
 		}
-		if ( count( $inputs ) > 1 && ! empty( $source['attachment_id'] ) &&
-			! iofxmlresults_media_file( $source['attachment_id'], array( 'application/xml', 'text/xml' ), true ) ) {
-			return '<p class="iofxmlresults-error">' . esc_html__( 'A selected XML attachment is unavailable.', 'iofxmlresults' ) . '</p>';
-		}
-		$bytes = IOFXMLResults_Parser::read_file( $source['path'] );
+		$bytes = IOFXMLResults_Sources::read( $source['attachment_id'], $source['path'] );
 		if ( is_wp_error( $bytes ) ) {
 			return '<p class="iofxmlresults-error">' . esc_html( $bytes->get_error_message() ) . '</p>';
 		}
@@ -482,34 +448,39 @@ function iofxmlresults_process_and_render( array $args ) {
 		IOFXMLResults_DB::save_cached_data( $cache_location, $parsed_data, $orders );
 	}
 
-	$result_source = null;
 	$course_bytes  = null;
 	foreach ( $sources as $source ) {
-		if ( $source['hash'] === $parsed_data['xml_hash'] ) {
-			$result_source = $source;
-		} else {
+		if ( $source['hash'] !== $parsed_data['xml_hash'] ) {
 			$course_bytes = $source['bytes'];
 		}
 	}
 
 	$publication = null;
 	$warning     = '';
-	if ( ( $modern || $legacy ) && ! empty( $args['publication_id'] ) && ! in_array( $presentation, array( 'fixed', 'score' ), true ) ) {
+	// A publication can deliberately omit entrants. A layout change, stale cache or
+	// unavailable attachment must never turn that selection into an XML-only embed.
+	if ( ! empty( $args['publication_id'] ) ) {
 		$publication = iofxmlresults_load_publication( $args['publication_id'], $parsed_data );
 		if ( is_wp_error( $publication ) ) {
-			// The public page remains usable. Only the editor responsible for this embed needs the diagnostic.
-			if ( ( ! empty( $args['show_results'] ) || ! empty( $args['show_splits'] ) ) && current_user_can( 'edit_post', get_the_ID() ) ) {
-				$warning = '<p class="iofxmlresults-publication-warning" role="status">' .
-					esc_html( $publication->get_error_message() ) . ' ' . esc_html__( 'Showing XML results.', 'iofxmlresults' ) . '</p>';
+			if ( empty( $args['show_results'] ) && empty( $args['show_splits'] ) ) {
+				return '';
 			}
-			$publication = null;
+			if ( current_user_can( 'edit_post', get_the_ID() ) ) {
+				return '<p class="iofxmlresults-publication-warning" role="status">' .
+					esc_html( $publication->get_error_message() ) . ' ' .
+					esc_html__( 'Results are hidden. Select a matching publication. Remove the JSON selection only if all XML entrants may be shown.', 'iofxmlresults' ) . '</p>';
+			}
+			return '<p class="iofxmlresults-publication-unavailable" role="status">' .
+				esc_html__( 'Published results are temporarily unavailable.', 'iofxmlresults' ) . '</p>';
 		}
+		// Only the searchable renderer uses the rows, splits and awards in the publication.
+		$modern = true;
 	}
 	// Saved diagram-only attachments need the same checks as the paired XML input.
 	$visible = ! empty( $args['show_results'] ) || ! empty( $args['show_splits'] );
 	if ( $visible && null === $course_bytes && ! empty( $args['course_data_id'] ) ) {
-		$file = iofxmlresults_media_file( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
-		$course_bytes = $file ? IOFXMLResults_Parser::read_file( $file ) : null;
+		$file = IOFXMLResults_Sources::path( $args['course_data_id'], array( 'application/xml', 'text/xml' ), true );
+		$course_bytes = $file && 'xml' === strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) ? IOFXMLResults_Sources::read( $args['course_data_id'], $file ) : null;
 		if ( is_string( $course_bytes ) ) {
 			$checked = IOFXMLResults_Course_Data::read( $course_bytes, $parsed_data );
 			if ( is_wp_error( $checked ) ) {
@@ -532,8 +503,7 @@ function iofxmlresults_process_and_render( array $args ) {
 			$modern = $modern || ( empty( $course['scored_course'] ) && in_array( 'FinishBeacon', array_column( $course['visits'], 'role' ), true ) );
 		}
 	}
-	$assets_allowed = empty( $args['publication_id'] ) || $publication;
-	$assets = $modern && $assets_allowed ? iofxmlresults_public_assets( $args ) : array();
+	$assets = $modern ? iofxmlresults_public_assets( $args ) : array();
 	$diagrams = array();
 	if ( $use_course ) {
 		$args['format'] = $publication->event->format ?? '';
@@ -546,14 +516,27 @@ function iofxmlresults_process_and_render( array $args ) {
 				}
 			}
 		}
-		$diagrams = iofxmlresults_course_diagrams( $args, $parsed_data, $assets_allowed || ! $modern, $course_bytes );
+		$diagrams = iofxmlresults_course_diagrams( $args, $parsed_data, $course_bytes );
 		if ( is_wp_error( $diagrams ) ) {
 			$parsed_data['course_error'] = $diagrams->get_error_message();
 			$diagrams = array();
 		}
 	}
+	// Keep the switch local to this embed, even when two blocks share warm caches.
+	$north_issues = array();
+	if ( $use_course && ! empty( $args['magnetic_north'] ) && empty( $parsed_data['course_error'] ) ) {
+		$north_issues = IOFXMLResults_North::apply( $parsed_data, $diagrams, $radio_courses );
+	}
 	if ( $has_course && current_user_can( 'edit_post', get_the_ID() ) ) {
 		$warning .= iofxmlresults_course_warnings( $parsed_data, $diagrams );
+		$groups = array();
+		foreach ( $north_issues as $i => $reason ) {
+			$groups[ $reason ][] = $parsed_data['classes'][ $i ]['name'];
+		}
+		foreach ( $groups as $reason => $names ) {
+			$warning .= '<p class="iofxmlresults-course-warning" role="status"><strong>' .
+				esc_html( implode( ', ', $names ) ) . '</strong> ' . esc_html( $reason ) . '</p>';
+		}
 	}
 	return $warning . IOFXMLResults_Renderer::render(
 		$parsed_data,
@@ -566,7 +549,8 @@ function iofxmlresults_process_and_render( array $args ) {
 			'show_additional' => $args['show_additional'] ?? true,
 			'assets'       => $assets,
 			'diagrams'     => $diagrams,
-			'xml_url'      => $modern ? iofxmlresults_media_url( $result_source['attachment_id'] ?? 0, array() ) : '',
+			'show_cards' => ! empty( $args['show_cards'] ),
+			'allow_xml_download' => ! empty( $args['allow_xml_download'] ),
 			'show_results' => ! empty( $args['show_results'] ),
 			'show_splits'  => ! empty( $args['show_splits'] ),
 		)
@@ -574,31 +558,18 @@ function iofxmlresults_process_and_render( array $args ) {
 }
 
 /** Selected media belong to this embed. Never follow paths or download URLs supplied by the JSON. */
-function iofxmlresults_media_file( $id, array $types, $allow_editor_preview = false ) {
-	$post = $id ? get_post( $id ) : null;
-	if ( ! $post || 'attachment' !== $post->post_type || ( $types && ! in_array( $post->post_mime_type, $types, true ) ) ) {
-		return null;
-	}
-	$public = 'publish' === get_post_status( $post ) && ( ! $post->post_parent || '' === get_post_field( 'post_password', $post->post_parent ) );
-	if ( ! $public ) {
-		// The editor may preview a newly uploaded JSON on its own draft before either is public.
-		if ( ! $allow_editor_preview || ! $post->post_parent || (int) $post->post_parent !== get_the_ID() ||
-			'inherit' !== $post->post_status || ! current_user_can( 'edit_post', $post->post_parent ) ) {
-			return null;
-		}
-	}
-	$file = get_attached_file( $post->ID );
-	return $file && ! wp_is_stream( $file ) && is_file( $file ) && is_readable( $file ) ? $file : null;
-}
-
 function iofxmlresults_media_url( $id, array $types ) {
-	return iofxmlresults_media_file( $id, $types ) ? wp_get_attachment_url( $id ) : '';
+	$file = IOFXMLResults_Sources::path( $id, $types );
+	if ( ! $file || ! IOFXMLResults_Sources::valid_asset( $file, get_post_mime_type( $id ) ) ) {
+		return '';
+	}
+	return wp_get_attachment_url( $id );
 }
 
 function iofxmlresults_load_publication( $id, array $xml ) {
-	$file = iofxmlresults_media_file( $id, array( 'application/json', 'text/plain' ), true );
-	$bytes = $file && 'json' === strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) ? file_get_contents( $file ) : false;
-	if ( false === $bytes ) {
+	$file = preg_match( '/^[1-9][0-9]*$/D', (string) $id ) ? IOFXMLResults_Sources::path( (int) $id, IOFXMLResults_Sources::JSON, true ) : null;
+	$bytes = $file && 'json' === strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) ? IOFXMLResults_Sources::read( $id, $file ) : false;
+	if ( ! is_string( $bytes ) ) {
 		return new WP_Error( 'iof_missing_publication', __( 'The selected public results JSON attachment is unavailable.', 'iofxmlresults' ) );
 	}
 	// A replacement at the same ID, path, size and modification time must still be revalidated.
@@ -607,7 +578,7 @@ function iofxmlresults_load_publication( $id, array $xml ) {
 	if ( false === $publication ) {
 		$publication = IOFXMLResults_Publication::parse( $bytes, $xml );
 		if ( ! is_wp_error( $publication ) ) {
-			set_transient( $key, $publication, DAY_IN_SECONDS );
+			IOFXMLResults_DB::remember( $key, $publication );
 		}
 	}
 	return $publication;
@@ -658,13 +629,13 @@ function iofxmlresults_course_warnings( $results, $diagrams ) {
 	if ( '' === $error && '' === $items ) {
 		return '';
 	}
-	$notice = $error ?: __( 'Classes with missing or conflicting courses use results alone.', 'iofxmlresults' );
+	$notice = $error ?: __( 'Results remain available for the categories below.', 'iofxmlresults' );
 	return '<div class="iofxmlresults-course-warning" role="status"><strong>' . esc_html__( 'CourseData checks', 'iofxmlresults' ) .
 		'</strong> ' . esc_html( $notice ) . ( $items ? '<ul>' . $items . '</ul>' : '' ) . '</div>';
 }
 
 /** Revalidate file access even on a cache hit; terrain integrations may change independently of the XML. */
-function iofxmlresults_course_diagrams( $args, $results, $allow_images, $bytes = null ) {
+function iofxmlresults_course_diagrams( $args, $results, $bytes = null ) {
 	if ( ! is_string( $bytes ) ) {
 		return new WP_Error( 'iof_course_missing', __( 'The selected CourseData attachment is unavailable.', 'iofxmlresults' ) );
 	}
@@ -681,11 +652,8 @@ function iofxmlresults_course_diagrams( $args, $results, $allow_images, $bytes =
 			return $diagrams;
 		}
 		if ( $cacheable ) {
-			set_transient( $cache, $diagrams, DAY_IN_SECONDS );
+			IOFXMLResults_DB::remember( $cache, $diagrams );
 		}
-	}
-	if ( ! $allow_images ) {
-		return $diagrams;
 	}
 	$image_types = iofxmlresults_diagram_image_types();
 	$assigned = IOFXMLResults_Course_Data::settings( $args['class_diagrams'] ?? '' );

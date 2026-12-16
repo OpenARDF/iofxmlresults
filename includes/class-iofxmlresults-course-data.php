@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 require_once __DIR__ . '/class-iofxmlresults-course-route.php';
+require_once __DIR__ . '/class-iofxmlresults-north.php';
 require_once __DIR__ . '/class-iofxmlresults-radio.php';
 
 class IOFXMLResults_Course_Data {
@@ -22,7 +23,7 @@ class IOFXMLResults_Course_Data {
 
 	/**
 	 * One decision per class for split alignment, runner routes and overviews.
-	 * Only the diagnostics are cached. XML nodes never leave this request.
+	 * Only scalar data and arrays are cached. XML nodes never leave this request.
 	 */
 	public static function review( SimpleXMLElement $root, array &$results, array $orders = array() ) {
 		$results['course_issues'] = array();
@@ -32,6 +33,7 @@ class IOFXMLResults_Course_Data {
 		}
 		$xml = $root->children( self::NS );
 		$results['course_error'] = self::event_error( $xml, $results );
+		$results['course_date'] = trim( (string) $xml->Event->StartTime->Date );
 		$matches = array();
 		foreach ( self::matching_courses( $xml, $results['classes'] ) as list( $i, $race, $number, $course ) ) {
 			$order = $orders[ $i ] ?? $orders['*'] ?? 'auto';
@@ -205,12 +207,8 @@ class IOFXMLResults_Course_Data {
 
 	/** Review older diagram-only attachments and direct callers against the exact file in use. */
 	public static function read( $bytes, array &$results ) {
-		$previous = libxml_use_internal_errors( true );
-		$root = simplexml_load_string( $bytes, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA );
-		libxml_clear_errors();
-		libxml_use_internal_errors( $previous );
-		if ( false === $root || 'CourseData' !== $root->getName() ||
-			! $root->xpath( 'self::*[namespace-uri()="' . self::NS . '"]' ) ) {
+		$root = IOFXMLResults_Parser::load_and_validate_xml( $bytes );
+		if ( is_wp_error( $root ) || 'CourseData' !== $root->getName() ) {
 			return new WP_Error( 'iof_course_xml', __( 'Select an IOF XML 3.0 CourseData attachment.', 'iofxmlresults' ) );
 		}
 		$hash = hash( 'sha256', $bytes );
@@ -271,11 +269,7 @@ class IOFXMLResults_Course_Data {
 				continue;
 			}
 			if ( ! isset( $definitions[ $race_number ] ) ) {
-				$definitions[ $race_number ] = array();
-				foreach ( $race->Control as $node ) {
-					$id = trim( (string) $node->Id );
-					$definitions[ $race_number ][ $id ] = array_key_exists( $id, $definitions[ $race_number ] ) ? null : $node;
-				}
+				$definitions[ $race_number ] = self::control_nodes( $race );
 			}
 			$nodes = $definitions[ $race_number ];
 			$radio_class = $trusted || isset( $radio_overrides[ $i ] );
@@ -306,10 +300,30 @@ class IOFXMLResults_Course_Data {
 		return $courses;
 	}
 
-	/** Use a common coordinate system per course. Never bridge a missing mapped visit. */
+	/** Duplicate IDs cannot establish a unique position or radio role. */
+	public static function control_nodes( $race ) {
+		$nodes = array();
+		foreach ( $race->Control as $node ) {
+			$id = trim( (string) $node->Id );
+			$nodes[ $id ] = array_key_exists( $id, $nodes ) ? null : $node;
+		}
+		return $nodes;
+	}
+
 	private static function radio_map( $nodes, $visits, $start, $finish ) {
+		$ids = array_merge( array( $start, $finish ), array_keys( $visits ) );
+		list( $points, $location, $oriented ) = self::coordinates( $nodes, $ids );
+		return count( $points ) < 2 ? null : array(
+			'start' => $points[ $start ] ?? null, 'finish' => $points[ $finish ] ?? null,
+			'controls' => $points, 'true_north' => $oriented, 'location' => $location,
+		);
+	}
+
+	/** Select one coordinate system per matched course. A lone GPS fix cannot orient map coordinates. */
+	public static function coordinates( $nodes, $ids ) {
 		$geo = $map = array();
-		foreach ( array_unique( array_merge( array( $start, $finish ), array_keys( $visits ) ) ) as $id ) {
+		$ids = array_unique( $ids );
+		foreach ( $ids as $id ) {
 			if ( ! isset( $nodes[ $id ] ) ) {
 				continue;
 			}
@@ -327,19 +341,13 @@ class IOFXMLResults_Course_Data {
 				}
 			}
 		}
-		$true_north = count( $geo ) >= 2;
-		$points = $map;
-		if ( $true_north ) {
-			$origin = reset( $geo )['lng'];
-			$cosine = cos( deg2rad( array_sum( array_column( $geo, 'lat' ) ) / count( $geo ) ) );
-			$points = array_map( static function ( $point ) use ( $origin, $cosine ) {
-				return array( 'x' => ( fmod( $point['lng'] - $origin + 540, 360 ) - 180 ) * $cosine, 'y' => $point['lat'] );
-			}, $geo );
+		list( $points, $location, $oriented ) = IOFXMLResults_North::project( $geo );
+		// Keep a complete local grid when using partial GPS would drop controls.
+		// MapPosition axes may already follow magnetic north. Never turn them again.
+		if ( count( $map ) > count( $geo ) && count( $map ) === count( $ids ) ) {
+			$oriented = false;
 		}
-		return count( $points ) < 2 ? null : array(
-			'start' => $points[ $start ] ?? null, 'finish' => $points[ $finish ] ?? null,
-			'controls' => $points, 'true_north' => $true_north,
-		);
+		return array( $oriented ? $points : $map, $location, $oriented );
 	}
 
 	private static function same_event( $event, $results ) {

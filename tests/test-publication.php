@@ -36,7 +36,7 @@ function check_radio_publication() {
 	foreach ( $mutations as $label => $mutate ) {
 		$changed = json_decode( $json );
 		$mutate( $changed );
-		assert_true( is_wp_error( $read( json_encode( $changed ) ) ), $label . ' falls back to XML' );
+		assert_true( is_wp_error( $read( json_encode( $changed ) ) ), $label . ' is rejected as a publication' );
 	}
 	$precise = json_decode( $json );
 	$precise->event->start .= ':00.000';

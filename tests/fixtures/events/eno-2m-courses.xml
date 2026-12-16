@@ -1,0 +1,154 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CourseData xmlns="http://www.orienteering.org/datastandard/3.0" xmlns:ro="https://openardf.org/xml/radioorienteering/iof-extensions/1.0" iofVersion="3.0" creator="OpenARDF from recorded Eno course points">
+  <Event>
+    <Name>Eno2m 26-12-05b</Name>
+    <StartTime>
+      <Date>2026-12-05</Date>
+      <Time>10:00:00</Time>
+    </StartTime>
+  </Event>
+  <RaceCourseData>
+    <Control type="Start">
+      <Id>Start</Id>
+      <Name>Start</Name>
+      <Position lat="37.28836684" lng="-76.71327594" />
+    </Control>
+    <Control type="Control">
+      <Id>221</Id>
+      <Name>Fox-1</Name>
+      <Position lat="37.2920376" lng="-76.7200593" />
+      <Extensions>
+        <ro:RadioControl role="Fox" />
+      </Extensions>
+    </Control>
+    <Control type="Control">
+      <Id>222</Id>
+      <Name>Fox-2</Name>
+      <Position lat="37.2957486" lng="-76.7234102" />
+      <Extensions>
+        <ro:RadioControl role="Fox" />
+      </Extensions>
+    </Control>
+    <Control type="Control">
+      <Id>223</Id>
+      <Name>Fox-3</Name>
+      <Position lat="37.2986402" lng="-76.7085249" />
+      <Extensions>
+        <ro:RadioControl role="Fox" />
+      </Extensions>
+    </Control>
+    <Control type="Control">
+      <Id>224</Id>
+      <Name>Fox-4</Name>
+      <Position lat="37.2859280" lng="-76.7268949" />
+      <Extensions>
+        <ro:RadioControl role="Fox" />
+      </Extensions>
+    </Control>
+    <Control type="Control">
+      <Id>225</Id>
+      <Name>Fox-5</Name>
+      <Position lat="37.2942940" lng="-76.7128166" />
+      <Extensions>
+        <ro:RadioControl role="Fox" />
+      </Extensions>
+    </Control>
+    <Control type="Control">
+      <Id>136</Id>
+      <Name>Beacon</Name>
+      <Position lat="37.29050061" lng="-76.70772541000001" />
+      <Extensions>
+        <ro:RadioControl role="FinishBeacon" />
+      </Extensions>
+    </Control>
+    <Control type="Finish">
+      <Id>Finish</Id>
+      <Name>Finish</Name>
+      <Position lat="37.29021219" lng="-76.70707199999999" />
+    </Control>
+    <Course>
+      <Name>Long</Name>
+      <CourseControl type="Start">
+        <Control>Start</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>221</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>222</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>223</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>224</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>225</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>136</Control>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>Finish</Control>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Medium</Name>
+      <CourseControl type="Start">
+        <Control>Start</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>221</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>222</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>223</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>225</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>136</Control>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>Finish</Control>
+      </CourseControl>
+    </Course>
+    <Course>
+      <Name>Short</Name>
+      <CourseControl type="Start">
+        <Control>Start</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>221</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>223</Control>
+      </CourseControl>
+      <CourseControl type="Control" randomOrder="true">
+        <Control>225</Control>
+      </CourseControl>
+      <CourseControl type="Control">
+        <Control>136</Control>
+      </CourseControl>
+      <CourseControl type="Finish">
+        <Control>Finish</Control>
+      </CourseControl>
+    </Course>
+    <ClassCourseAssignment>
+      <ClassName>Long</ClassName>
+      <CourseName>Long</CourseName>
+    </ClassCourseAssignment>
+    <ClassCourseAssignment>
+      <ClassName>Medium</ClassName>
+      <CourseName>Medium</CourseName>
+    </ClassCourseAssignment>
+    <ClassCourseAssignment>
+      <ClassName>Short</ClassName>
+      <CourseName>Short</CourseName>
+    </ClassCourseAssignment>
+  </RaceCourseData>
+</CourseData>

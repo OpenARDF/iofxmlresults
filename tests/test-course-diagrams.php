@@ -111,7 +111,7 @@ function check_course_diagrams() {
 		assert_same( 667, (int) round( $shared_order[0]['length'] ), 'The shared diagram measures the editor override in either class order' );
 	}
 	if ( ! function_exists( 'number_format_i18n' ) ) {
-		function number_format_i18n( $value ) { return number_format( $value ); }
+		function number_format_i18n( $value, $decimals = 0 ) { return number_format( $value, $decimals ); }
 	}
 	$html = IOFXMLResults_Renderer::render( $results, array( 'diagrams' => $shared_diagrams ) );
 	assert_same( 1, substr_count( $html, '<figure class="iof-course-diagram">' ), 'Shared course appears once even with both tables enabled' );

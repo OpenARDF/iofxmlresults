@@ -11,7 +11,10 @@ class IOFXMLResults_Publication {
 	 */
 	public static function parse( $json, array $xml ) {
 		// Keep JSON objects distinct from lists, including empty ones.
-		$publication = json_decode( $json );
+		if ( strlen( $json ) > IOFXMLResults_Parser::MAX_BYTES ) {
+			return IOFXMLResults_Parser::limit_error();
+		}
+		$publication = json_decode( $json, false, 48 );
 		if ( JSON_ERROR_NONE !== json_last_error() ) {
 			return new WP_Error( 'iof_public_json', __( 'Invalid JSON in the public results file.', 'iofxmlresults' ) );
 		}
@@ -27,7 +30,10 @@ class IOFXMLResults_Publication {
 		if ( ! is_string( $publication->publicationNotice ?? '' ) || ! self::awards_valid( $publication->awards ?? null ) ) {
 			return self::incompatible();
 		}
-		$count = 0;
+		if ( count( $publication->categories ) > IOFXMLResults_Parser::MAX_CLASSES ) {
+			return IOFXMLResults_Parser::limit_error();
+		}
+		$count = $splits = 0;
 		foreach ( $publication->categories as $category ) {
 			if ( ! self::strings( $category, array( 'name' ) ) || ! is_array( $category->results ?? null ) ||
 				! is_string( $category->heading ?? '' ) ) {
@@ -38,13 +44,16 @@ class IOFXMLResults_Publication {
 					! is_array( $result->splits ?? null ) ) {
 					return self::incompatible();
 				}
+				$splits += count( $result->splits );
+				if ( ++$count > IOFXMLResults_Parser::MAX_RUNNERS || $splits > IOFXMLResults_Parser::MAX_SPLITS || count( $result->splits ) > 500 ) {
+					return IOFXMLResults_Parser::limit_error();
+				}
 				foreach ( $result->splits as $split ) {
 					if ( ! self::strings( $split, array( 'from', 'control', 'status', 'legTime', 'cumulativeTime', 'legPlace' ) ) ) {
 						return self::incompatible();
 					}
 				}
 			}
-			$count += count( $category->results );
 		}
 		return $count === $publication->resultCount ? $publication : self::incompatible();
 	}
@@ -85,7 +94,7 @@ class IOFXMLResults_Publication {
 					return false;
 				}
 				foreach ( $category->winners as $winner ) {
-					if ( ! self::strings( $winner, array( 'awardLevel', 'awardPlace', 'overallPlace', 'competitor', 'club', 'personId', 'points', 'runtime' ) ) ) {
+					if ( ! self::strings( $winner, array( 'awardLevel', 'awardPlace', 'overallPlace', 'competitor', 'club', 'points', 'runtime' ) ) ) {
 						return false;
 					}
 				}

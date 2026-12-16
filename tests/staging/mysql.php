@@ -15,6 +15,12 @@ foreach ( array( $pages['block'], $pages['shortcode'] ) as $id ) {
 	if ( false === strpos( $content, '38:30' ) || false === strpos( $content, 'Runner Alpha' ) ) {
 		WP_CLI::error( 'Original fixed-order results missing' );
 	}
+	// Compare every other field across the intentional card-visibility transition.
+	$has_cards = false !== strpos( $content, '1000001' );
+	if ( $has_cards !== ( 'candidate' !== $args[0] ) ) {
+		WP_CLI::error( 'Incorrect card visibility' );
+	}
+	$content = preg_replace( '#<t[hd] class="card">[^<]*</t[hd]>#', '', $content );
 	$html[] = hash( 'sha256', preg_replace( '/>\s+</', '><', $content ) );
 }
 $state = staging_status( $pages['block'], $pages['shortcode'], $pages['fixedId'] );
@@ -29,5 +35,8 @@ if ( 'before' === $args[0] ) {
 	update_option( 'iof_rehearsal_baseline', $result );
 } elseif ( get_option( 'iof_rehearsal_baseline' ) !== $result ) {
 	WP_CLI::error( 'Original pages, attachment or standings changed' );
+}
+if ( 'candidate' === $args[0] ) {
+	require __DIR__ . '/privacy.php';
 }
 WP_CLI::success( $args[0] . ' phase passed on MySQL with plugin ' . $state['version'] );

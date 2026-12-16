@@ -50,6 +50,9 @@
 			courseFileUrl: { type: 'string', default: '' },
 			courseFileName: { type: 'string', default: '' },
 			showAdditional: { type: 'boolean', default: true },
+			showCards: { type: 'boolean', default: false },
+			allowXmlDownload: { type: 'boolean', default: false },
+			magneticNorth: { type: 'boolean', default: true },
 			courseType: { type: 'string', default: 'auto' },
 			classTypes: { type: 'string', default: '' },
 			idealOrders: { type: 'string', default: '' },
@@ -87,10 +90,16 @@
 			var attributes = props.attributes;
 			var blockProps = useBlockProps();
 
-			var emptyFiles = { classPresentations: '', courseDataId: 0, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, radioPublicationId: 0, radioPublicationName: '', printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] };
+			// A different event needs its own publication choices.
+			var privacyDefaults = { showCards: false, allowXmlDownload: false };
+			var emptyFiles = Object.assign( {}, privacyDefaults, { classPresentations: '', courseDataId: 0, magneticNorth: true, courseType: 'auto', classTypes: '', idealOrders: '', classDiagrams: '', publicationId: 0, radioPublicationId: 0, radioPublicationName: '', printableId: 0, pdfId: 0, csvId: 0, diagramIds: [] } );
 			var courseId = attributes.courseAttachmentId || attributes.courseDataId;
+			var hasCourseData = !! ( courseId || attributes.courseFileUrl );
+			// The maintenance warning follows today's UTC date, even when editing an older event.
+			var wmm = window.iofxmlresultsWmm;
+			var wmmExpired = wmm && new Date().toISOString().slice( 0, 10 ) > wmm.lastDate;
 			function onSelectCourse( id ) {
-				props.setAttributes( { courseDataId: 0, courseAttachmentId: id, courseFileUrl: '', courseFileName: '' } );
+				props.setAttributes( Object.assign( {}, privacyDefaults, { courseDataId: 0, courseAttachmentId: id, courseFileUrl: '', courseFileName: '' } ) );
 			}
 
 			var radio = [ 'radio', 'classic', 'foxoring', 'sprint' ].indexOf( attributes.presentation ) !== -1;
@@ -118,7 +127,7 @@
 				var legacyId = key === 'publicationId' ? attributes.radioPublicationId : 0;
 				return el( AttachmentPicker, { value: attributes[ key ] || legacyId, types: types, selectLabel: selectLabel,
 					removeLabel: removeLabel, multiple: multiple, onChange: function ( value ) {
-						var change = {};
+						var change = key === 'publicationId' ? Object.assign( {}, privacyDefaults ) : {};
 						change[ key ] = value;
 						// Keep auto-detection on older embeds when replacing the attachment that enabled it.
 						if ( key === 'publicationId' && legacyId ) { change.radioPublicationId = value; }
@@ -126,6 +135,7 @@
 					} } );
 			}
 
+			var showCategoryFormat = attributes.layout === 'modern' || radio;
 			var inspector = el(
 				InspectorControls,
 				{},
@@ -229,7 +239,16 @@
 						onChange: onSelectCourse
 					} ),
 					el( 'p', {}, __( 'Select the optional second XML file here. The ResultList and CourseData files can be selected in either order.', 'iofxmlresults' ) ),
-					!! ( courseId || attributes.courseFileUrl ) && el( components.SelectControl, {
+					hasCourseData && el( ToggleControl, {
+						label: __( 'Magnetic north up', 'iofxmlresults' ),
+						checked: attributes.magneticNorth,
+						help: __( 'Course and runner diagrams use magnetic north by default. Turn off for true north. Local map grids and uploaded images keep their original orientation.', 'iofxmlresults' ),
+						onChange: function ( magneticNorth ) { props.setAttributes( { magneticNorth: magneticNorth } ); }
+					} ),
+					hasCourseData && wmmExpired && el( components.Notice, {
+						status: 'warning', isDismissible: false
+					}, wmm.warning ),
+					hasCourseData && el( components.SelectControl, {
 						label: __( 'Diagram course type', 'iofxmlresults' ), value: attributes.courseType,
 						options: [
 							{ value: 'auto', label: __( 'Detect from course data', 'iofxmlresults' ) },
@@ -240,8 +259,8 @@
 						onChange: function ( value ) { props.setAttributes( { courseType: value } ); }
 					} )
 				),
-				( attributes.layout === 'modern' || radio || attributes.radioPublicationId ) && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: false },
-					el( 'p', {}, __( 'Choose files for the same event as the XML. A matching public results JSON supplies the published standings and splits.', 'iofxmlresults' ) ),
+				( showCategoryFormat || attributes.publicationId || attributes.radioPublicationId ) && el( PanelBody, { title: __( 'Radio-Oracle publication and event files', 'iofxmlresults' ), initialOpen: false },
+					el( 'p', {}, __( 'A selected JSON controls which results appear and uses the searchable layout. If it becomes unavailable, results stay hidden. Removing it shows all XML entrants.', 'iofxmlresults' ) ),
 					picker( 'publicationId', [ 'application/json' ], __( 'Select public results JSON', 'iofxmlresults' ), __( 'Remove public results JSON', 'iofxmlresults' ) ),
 					picker( 'printableId', [ 'text/html' ], __( 'Select printable HTML', 'iofxmlresults' ), __( 'Remove printable HTML', 'iofxmlresults' ) ),
 					picker( 'pdfId', [ 'application/pdf' ], __( 'Select split results PDF', 'iofxmlresults' ), __( 'Remove split results PDF', 'iofxmlresults' ) ),
@@ -250,31 +269,45 @@
 				)
 			);
 
-			// Use WordPress's existing Advanced panel so the two file pickers stay easy to find.
+			// “Category” distinguishes XML classes from CSS classes in Advanced.
+			// Keep the saved attribute names and one-based XML numbering unchanged.
 			var advanced = el( blockEditor.InspectorAdvancedControls, {},
+				el( ToggleControl, {
+					label: __( 'Show SI card numbers', 'iofxmlresults' ),
+					checked: attributes.showCards,
+					help: __( 'Show timing-card numbers when available in the results table. Only enable this with permission to publish them.', 'iofxmlresults' ),
+					onChange: function ( showCards ) { props.setAttributes( { showCards: showCards } ); }
+				} ),
+				el( ToggleControl, {
+					label: __( 'Allow sanitized XML download', 'iofxmlresults' ),
+					checked: attributes.allowXmlDownload,
+					help: __( 'Offer a copy of the displayed standings with names and results. It omits card numbers, personal IDs and split details. Protect earlier uploads under Tools → IOF Results.', 'iofxmlresults' ),
+					onChange: function ( allowXmlDownload ) { props.setAttributes( { allowXmlDownload: allowXmlDownload } ); }
+				} ),
+				( showCategoryFormat || hasCourseData ) && el( 'p', {}, __( 'Each category corresponds to a class in the results XML file. Categories are numbered in the order they appear in that file, starting with 1. These optional settings take precedence over the defaults.', 'iofxmlresults' ) ),
 				attributes.layout === 'modern' && el( components.TextControl, {
-					label: __( 'Class order overrides', 'iofxmlresults' ), value: attributes.classOrders,
-					help: __( 'Number classes in XML order, starting at 1. Example: 2=any, 3=fixed', 'iofxmlresults' ),
+					label: __( 'Control order by category', 'iofxmlresults' ), value: attributes.classOrders,
+					help: __( 'Enter 2=any to let runners in the second category visit the controls in any order. Use 3=fixed for a fixed order in the third category.', 'iofxmlresults' ),
 					onChange: function ( classOrders ) { props.setAttributes( { classOrders: classOrders } ); }
 				} ),
-				( attributes.layout === 'modern' || radio ) && el( components.TextControl, {
-					label: __( 'Class results presentation overrides', 'iofxmlresults' ), value: attributes.classPresentations,
-					help: __( 'Number classes in XML order. Use fixed, score, radio, classic, foxoring or sprint. Example: 1=classic, 3=score, 9=sprint. Diagram settings are separate.', 'iofxmlresults' ),
+				showCategoryFormat && el( components.TextControl, {
+					label: __( 'Results format by category', 'iofxmlresults' ), value: attributes.classPresentations,
+					help: __( 'Use fixed, score, radio, classic, foxoring or sprint. For example, enter 1=classic, 3=score, 9=sprint. Diagram settings are separate.', 'iofxmlresults' ),
 					onChange: function ( classPresentations ) { props.setAttributes( { classPresentations: classPresentations } ); }
 				} ),
-				!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
-					label: __( 'Class diagram type overrides', 'iofxmlresults' ), value: attributes.classTypes,
-					help: __( 'Number classes in results XML order, for example 1=radio, 3=score.', 'iofxmlresults' ),
+				hasCourseData && el( components.TextControl, {
+					label: __( 'Diagram type by category', 'iofxmlresults' ), value: attributes.classTypes,
+					help: __( 'Use regular, radio or score. For example, enter 1=radio, 3=score.', 'iofxmlresults' ),
 					onChange: function ( value ) { props.setAttributes( { classTypes: value } ); }
 				} ),
-				!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
-					label: __( 'Organizer’s ideal radio orders', 'iofxmlresults' ), value: attributes.idealOrders,
-					help: __( 'Enter every intermediate control ID in visit order, including the beacon. For example 1=42 41 B, 2=41 B.', 'iofxmlresults' ),
+				hasCourseData && el( components.TextControl, {
+					label: __( 'Ideal radio route by category', 'iofxmlresults' ), value: attributes.idealOrders,
+					help: __( 'Enter every intermediate control ID in visit order, including the beacon if assigned. For example, enter 1=42 41 B, 2=41 B.', 'iofxmlresults' ),
 					onChange: function ( value ) { props.setAttributes( { idealOrders: value } ); }
 				} ),
-				!! ( courseId || attributes.courseFileUrl ) && el( components.TextControl, {
-					label: __( 'Supplied diagram image IDs by class', 'iofxmlresults' ), value: attributes.classDiagrams,
-					help: __( 'For example 2=456 uses Media Library image 456 for the second class.', 'iofxmlresults' ),
+				hasCourseData && el( components.TextControl, {
+					label: __( 'Diagram image ID by category', 'iofxmlresults' ), value: attributes.classDiagrams,
+					help: __( 'Enter 2=456 to assign Media Library image 456 to the second category.', 'iofxmlresults' ),
 					onChange: function ( value ) { props.setAttributes( { classDiagrams: value } ); }
 				} )
 			);

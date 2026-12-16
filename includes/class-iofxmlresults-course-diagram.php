@@ -11,12 +11,21 @@ class IOFXMLResults_Course_Diagram {
 		}
 		$title = sprintf( __( 'Course diagram — %s', 'iofxmlresults' ), $diagram['name'] );
 		echo '<figure class="iof-course-diagram">';
+		$oriented = false;
 		if ( ! empty( $diagram['image'] ) ) {
 			printf( '<img src="%s" alt="%s" loading="lazy">', esc_url( $diagram['image'] ), esc_attr( $title ) );
 		} else {
-			self::svg( $diagram, $title );
+			$oriented = self::svg( $diagram, $title );
 		}
 		echo '<figcaption><strong>' . esc_html( $title ) . '</strong>';
+		if ( $oriented ) {
+			$caption = __( 'True north up', 'iofxmlresults' );
+			if ( isset( $diagram['declination'] ) ) {
+				/* translators: %s is the course declination in degrees, for example 9.3°W. */
+				$caption = sprintf( __( 'Magnetic north up (%s)', 'iofxmlresults' ), IOFXMLResults_North::format_declination( $diagram['declination'] ) );
+			}
+			echo '<span>' . esc_html( $caption ) . '</span>';
+		}
 		if ( ! empty( $diagram['basis'] ) && ! empty( $diagram['visits'] ) ) {
 			echo '<span>' . esc_html( $diagram['basis'] . ' · ' . implode( ' → ', array_column( $diagram['visits'], 'label' ) ) ) . '</span>';
 		}
@@ -51,15 +60,24 @@ class IOFXMLResults_Course_Diagram {
 		echo '</figcaption></figure>';
 	}
 
+	/** Show the actual reference, including a true-north fallback. Map-only artwork gets no arrow. */
+	public static function north_arrow( $magnetic, $x ) {
+		$title = $magnetic ? __( 'Magnetic North', 'iofxmlresults' ) : __( 'True North', 'iofxmlresults' );
+		$label = $magnetic ? __( 'MN', 'iofxmlresults' ) : __( 'N', 'iofxmlresults' );
+		printf( '<g class="iofxmlresults-north-arrow" data-north="%s" transform="translate(%d, 10)"><title>%s</title>',
+			$magnetic ? 'magnetic' : 'true', $x, esc_html( $title ) );
+		echo '<path d="M 0,0 L 6,15 L 0,11 L -6,15 Z" fill="#152535"/>';
+		printf( '<text x="0" y="29" text-anchor="middle" font-size="12" font-weight="700" font-family="sans-serif" fill="#152535">%s</text></g>', esc_html( $label ) );
+	}
+
 	private static function svg( $diagram, $title ) {
 		$visits = $diagram['visits'];
-		$origin = $visits[0]['lng'];
-		$cosine = cos( deg2rad( array_sum( array_column( $visits, 'lat' ) ) / count( $visits ) ) );
+		list( $coords, , $oriented ) = IOFXMLResults_North::project( array_column( $visits, null, 'id' ) );
+		$coords = IOFXMLResults_North::rotate( $coords, $diagram['declination'] ?? null );
 		$xs = $ys = array();
 		foreach ( $visits as $point ) {
-			// Unwrap longitude around the start so a local course can cross the antimeridian.
-			$xs[] = ( fmod( $point['lng'] - $origin + 540, 360 ) - 180 ) * $cosine;
-			$ys[] = -$point['lat'];
+			$xs[] = $coords[ $point['id'] ]['x'];
+			$ys[] = -$coords[ $point['id'] ]['y'];
 		}
 		$width = max( $xs ) - min( $xs );
 		$height = max( $ys ) - min( $ys );
@@ -97,7 +115,8 @@ class IOFXMLResults_Course_Diagram {
 			$markers[ $key ]['point'] = $points[ $i ];
 		}
 		// Include every symbol when choosing label rows, even markers drawn later.
-		$occupied = array();
+		// Keep control labels clear of the north arrow in the upper right.
+		$occupied = $oriented ? array( array( 558, 5, 600, 45 ) ) : array();
 		foreach ( $markers as $marker ) {
 			list( $x, $y ) = $marker['point'];
 			$radius = isset( $marker['roles']['Finish'] ) ? 12 : 10;
@@ -151,6 +170,10 @@ class IOFXMLResults_Course_Diagram {
 			$occupied[] = array( $label_left, $label_y - 13, $label_left + $label_width, $label_y + 2 );
 			printf( '<text x="%d" y="%d" text-anchor="%s">%s</text></g>', $anchor_x - $x, $label_y - $y, $anchor, esc_html( $label ) );
 		}
+		if ( $oriented ) {
+			self::north_arrow( isset( $diagram['declination'] ), 579 );
+		}
 		echo '</svg>';
+		return $oriented;
 	}
 }

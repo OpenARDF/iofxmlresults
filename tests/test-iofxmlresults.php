@@ -143,8 +143,8 @@ assert_same( null, $zeta['legs'][3]['cum'], 'Zeta control 4 missing cum is null'
 assert_same( 'DidNotFinish', $eta['status'], 'Eta status is DidNotFinish' );
 assert_same( null, $eta['finish_cum'], 'Eta DNF without FinishTime has null finish_cum' );
 
-// 5. Verify rendered HTML.
-$html = IOFXMLResults_Renderer::render( $data );
+// Keep the classic six-column baseline when an editor expressly opts in.
+$html = IOFXMLResults_Renderer::render( $data, array( 'show_cards' => true ) );
 assert_contains( '<th class="pl">', str_replace( '<th class="pos">', '<th class="pl">', $html ), 'Dummy sanity check' );
 assert_contains( '<th class="pos">Pl</th>', $html, 'Results table has Pl header' );
 assert_contains( '<th class="name">Name</th>', $html, 'Results table has Name header' );
@@ -216,6 +216,13 @@ require_once __DIR__ . '/test-radio-routes.php';
 check_radio_routes();
 require_once __DIR__ . '/test-course-pairing.php';
 check_course_pairing();
+require_once __DIR__ . '/test-events.php';
+check_event_pairs();
+require_once __DIR__ . '/test-north.php';
+check_north();
+check_event_orientations();
+check_north_fallbacks();
+require __DIR__ . '/test-privacy.php';
 
 $course_only_xml = '<CourseData xmlns="http://www.orienteering.org/datastandard/3.0"><Event><Name>CourseData Test</Name></Event><RaceCourseData><Course><Name>TestCourse</Name><Length>1500</Length><CourseControl type="Control"><Control>31</Control></CourseControl><CourseControl type="Control"><Control>32</Control></CourseControl><CourseControl type="Finish"><Control>F</Control></CourseControl></Course></RaceCourseData></CourseData>';
 $course_only     = IOFXMLResults_Parser::parse_xml_strings( array( $course_only_xml ) );

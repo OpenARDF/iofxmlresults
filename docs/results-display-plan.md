@@ -2,15 +2,25 @@
 
 Give WordPress readers the search, category tables, and expandable competitor rows used on Radio-Oracle’s published race pages. Give conventional point-to-point events an equally deliberate design, including the ability to compare every runner at the same control. Keep the Media Library, Gutenberg block, and shortcode as the publishing workflow.
 
+## What is in the 1.2.5o evaluation build
+
+For instructions, see the [Event Director’s Guide](event-director-guide.md), [WordPress Administrator’s Guide](wordpress-administrator-guide.md) and [Developer Reference](developer-reference.md). The checkpoints below record earlier design decisions and test results. The single event ZIP importer and alternative ideal-time methods are still proposals.
+
+- **Documentation.** [Display the guides](wordpress-administrator-guide.md#show-the-guides-on-your-site) on an existing WordPress page. Check the practice download and links to sections in other guides after updating the plugin.
+- **Categories and diagrams.** The editor uses “category” for a results XML class. The settings keep their original stored names. The [Eno and Gray Owl fixtures](../tests/fixtures/events/README.md) exercise mixed courses, extra punches and all 40 Eno Score-O routes. Magnetic north is the default wherever the course can be oriented. Check both the overview and individual routes.
+- **Published results.** A selected Radio-Oracle publication controls the rows and standings download across layouts and shortcodes. A missing or invalid publication hides the results and links for that block. Test this with the ten XML entrants and eight published results in the Eno practice files.
+- **Source protection.** The plugin protects recognized new ResultList XML, CourseData XML and publication JSON uploads. Check older posts and pages separately. Confirm that an administrator can recover the original through the Media Library after the page is removed. [Protection and recovery](wordpress-administrator-guide.md#protect-event-sources) · [WordPress tests](../tests/browser/README.md) · [Upgrade checks](../tests/staging/README.md)
+- **Installer.** The release job checks `build/iofxmlresults.zip` and uploads that file for a published release. For evaluation, use the tested `candidate.zip` from the regression run for the commit being reviewed.
+
 ## What readers should get
 
 | | Regular point-to-point orienteering | Score-O and radio orienteering |
 | --- | --- | --- |
-| Standings | Class, course length and control count above a compact table. Emphasize place, competitor, club, time, and time behind. Keep card number available. | Category standings with place, competitor, status, runtime, and punch order. Show bib, points, and transmitter labels when supplied. Respect the exported standings and scoring. |
+| Standings | Class, course length and control count above a compact table. Emphasize place, competitor, club, time, and time behind. Show timing card numbers only when the editor enables them. | Category standings with place, competitor, status, runtime, and punch order. Show bib, points, and transmitter labels when supplied. Respect the exported standings and scoring. |
 | Splits | Offer a course-wide comparison with numbered controls, leg and cumulative times, ranks, finish leg, and ideal time. Also let readers expand one runner on a small screen. | Expand a runner to see their own route, punch status, leg time, total time, and place on each comparable leg. A course-wide ideal time only makes sense for a common prescribed route. |
 | Presentation | Both use the same event header, readable typography, summary counts, search, keyboard controls, and responsive styling. Use control codes and orienteering terminology. | Use the published Eno 2m race page as the visual reference. Display publication status, awards, diagrams, and downloads when their sources are available. |
 
-**Proposed compatibility policy.** Existing embeds keep their current presentation. Introduce the refreshed display as an editor choice in the same block and shortcode. Treat layout, course order, and scoring as separate decisions. If a file leaves the course order ambiguous, let the editor choose fixed or competitor-selected order, with a class override for mixed events. Keep XML sufficient for both displays. A change to the default for new embeds is a later decision based on the visual review.
+**Compatibility.** Classic tables remain the default for XML results. The searchable layout is an editor choice. A selected publication always uses the searchable layout. Existing blocks without saved choices use the new privacy and magnetic north defaults. Course order can be detected or set by category.
 
 ## Implementation and checkpoints
 
@@ -58,7 +68,7 @@ Start with failing browser tests for searching, clearing a filter, opening split
 
 Mihai modeled the original tables on SI-Droid and welcomes a clearer layout. He favors tap-to-expand splits for Score-O. For prescribed courses, judge a redesign by how easily readers can scan down one control column. Try the control 7 comparison with cumulative times visible and hidden before choosing the default.
 
-Place a “Download XML file” link in the event header above the results when the original results XML has a public attachment URL. Test it on an XML-only embed and on a page with two events so each link opens its own source file.
+Keep **Show SI card numbers** and **Allow sanitized XML download** off by default in **Advanced**. Check both layouts and two events sharing a page. When enabled, each download contains only the public standings of its own event and omits card numbers and personal IDs. Verify [protection and recovery of original uploads](wordpress-administrator-guide.md#protect-event-sources) independently of both switches.
 
 Exercise the class order setting with two embeds of the same XML attachment. Select fixed order in one and competitor-selected order in the other, then reload both with a warm cache. Each should display the leg places for its selected order.
 
@@ -72,7 +82,7 @@ The [checkpoint 4 review packet](../tests/browser/README.md) contains the fixed-
 
 ### 5. Add optional Radio-Oracle data and assets
 
-Ship the XML-only path independently. In a separate increment, allow an editor to select a matching Radio-Oracle `public-results.json` attachment. Test it as a complete published results list for its event, including its categories, counts, labels, split places, points, and awards. This avoids a fragile row-by-row merge when entrants have no bib or share a name. For an unrelated, malformed, or incompatible companion, show the editor the problem and retain the usable XML view.
+Ship the XML-only path independently. In a separate increment, allow an editor to select a matching Radio-Oracle `public-results.json` attachment. Test it as a complete published results list for its event, including its categories, counts, labels, split places, points, and awards. This avoids a fragile row-by-row merge when entrants have no bib or share a name. For an unrelated, malformed, or incompatible companion, show the editor the problem and hide the affected results and downloads until the selection is corrected. Only an explicit removal should restore XML standings.
 
 Link printable HTML, PDF, CSV, or course diagrams when matching published artifacts are supplied. Treat generating new reports from XML as a separate feature. Test absent files, a corrected upload, and replacing or removing the companion. Cache the inputs and parser version in a way that prevents an old result set from being served for corrected files. [Radio-Oracle desktop race page and exports](https://github.com/OpenARDF/Radio-Oracle/blob/6b1f4c97f7c37be17f96b9fb64467587818519bc/desktopApp/src/main/kotlin/org/openardf/radiooracle/desktop/DesktopPublicResultSiteExports.kt#L470)
 
@@ -83,6 +93,12 @@ Mihai suggested letting an editor attach a matching IOF `CourseData` XML file fr
 - **Point-to-point leg speed.** Match the runner’s prescribed leg to the same course and visit in the course file. Divide its published `LegLength` by the runner’s valid split duration. For example, 500 m in 3:00 should display as 10 km/h. Omit speed for a leg with an uncertain match, missing length, or missing or nonpositive duration.
 - **Score-O straight-line distance.** Sum the distances between geographic coordinates from the start through the runner’s observed punch order to the finish. Label the total “Estimated straight-line distance” so readers can distinguish it from GPS distance traveled. Check two different punch orders by hand and show the total only when the sequence and all its coordinates are known.
 
+#### Magnetic north option for 2D diagrams
+
+The block’s **Magnetic north up** switch applies one rotation per course to its overview and all competitor routes. It defaults to magnetic north and shows the declination beside **Magnetic north up**. The offline model needs the event date and one course location. Rotating the diagram also requires a known geographic orientation. The editor explains when geographic positions or a reliable model estimate are unavailable. See [the Event Director’s Guide](event-director-guide.md#add-a-course-diagram).
+
+The [north regression tests](../tests/test-north.php) check NOAA reference values, east and west rotation, zero declination, map-only data and all three full event fixtures. The WordPress tests check a 9.3°W caption, a grid with one known position, saved editor settings and separate blocks sharing a cache. The expiration tests compare the final supported day with later events and check the editor warning at midnight UTC. Before the end of 2029, bundle the next NOAA coefficients and verify them against published reference values. Retain WMM2025 for events in its coverage period. Until then, dates after December 31, 2029 use the angle for that last day. Compare a course against its printed map during field review.
+
 #### Investigate a high-scoring Score-O route
 
 Could a single course diagram show which controls to visit, and in what order, to earn the most net points from start to finish? Use the class’s control values, required visits, time limit, and late penalties. Check which inputs the course and results files supply and which the organizer would need to provide. Estimate travel times at a stated pace and test how the suggested route changes when terrain slows a leg.
@@ -91,9 +107,11 @@ On small courses, use exhaustive search to establish the best possible score und
 
 **Checkpoint 5.** The Eno example reproduces the published category and result counts, punch labels, and split places with the companion. Its XML-only version remains useful on its own. An optional file can be removed without breaking the page, and every visible download opens the intended artifact.
 
-The [paired Eno reader tests](../tests/test-publication.php) and [WordPress browser checks](../tests/browser/results.test.cjs) compare every published standing and split with the source, exercise the XML fallback and editor diagnostic, and open the selected artifacts. The [editor instructions](../README.md#optional-radio-oracle-publication) describe file selection and matching.
+The [paired Eno reader tests](../tests/test-publication.php) and [WordPress browser checks](../tests/browser/results.test.cjs) compare every published standing and split with the source, check that a failed publication hides the results, verify the editor diagnostic and explicit return to XML, and open the selected artifacts. The [editor instructions](../README.md#optional-radio-oracle-publication) describe file selection and matching.
 
 ### 6. Rehearse upgrade and rollback
+
+Use a disposable site. Keep the database and uploads together when backing up. Older releases cannot read the protected originals. The rollback test below uses the original, unchanged reference attachments. Test [migration of older files](wordpress-administrator-guide.md#protect-older-uploads) separately.
 
 On staging, install v1.1.0, create a shortcode page and a block page, and warm the cache. Upgrade using the candidate plugin ZIP. Exercise old pages, new fixed-order and any-order embeds, Media Library selection by ID and uploads URL, and editor previews. Cover the documented WordPress 5.8 minimum and a current WordPress version on compatible PHP versions. Try a classic theme and a block theme, and run the core interactions in Chromium, Firefox, and WebKit. Compare cold and warm results, replace a file at the same path, then restore the previous version and reopen the original pages. Include a larger event to measure page load and search responsiveness against the captured baseline.
 

@@ -14,7 +14,13 @@ require_once __DIR__ . '/class-iofxmlresults-course-data.php';
 class IOFXMLResults_Parser {
 
 	// The cache includes calculated ranks as well as parsed source records.
-	const DATA_FORMAT = 11;
+	const DATA_FORMAT = 14;
+	// Keep a single event within the memory and ranking budget of a typical WordPress request.
+	const MAX_BYTES = 4194304;
+	const MAX_RUNNERS = 2000;
+	const MAX_CLASSES = 200;
+	const MAX_SPLITS = 30000;
+	const MAX_CONTROLS = 250;
 	const IOF_XMLNS = 'http://www.orienteering.org/datastandard/3.0';
 
 	/**
@@ -35,7 +41,10 @@ class IOFXMLResults_Parser {
 			return new WP_Error( 'iofxmlresults_file_not_found', __( 'XML file could not be read from disk.', 'iofxmlresults' ) );
 		}
 
-		$xml_content = file_get_contents( $file_path );
+		$xml_content = file_get_contents( $file_path, false, null, 0, self::MAX_BYTES + 1 );
+		if ( false !== $xml_content && strlen( $xml_content ) > self::MAX_BYTES ) {
+			return self::limit_error();
+		}
 		if ( false === $xml_content || '' === trim( $xml_content ) ) {
 			return new WP_Error( 'iofxmlresults_empty_file', __( 'XML file is empty.', 'iofxmlresults' ) );
 		}
@@ -126,6 +135,9 @@ class IOFXMLResults_Parser {
 		}
 
 		$data = self::parse_result_list_element( $result_list_xml, $course_data_xml, $course_orders );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
 		$data['xml_hash'] = $result_hash;
 		if ( null !== $course_data_xml ) {
 			$data['course_hash'] = $course_hash;
@@ -133,21 +145,31 @@ class IOFXMLResults_Parser {
 		return $data;
 	}
 
-	/**
-	 * Load an XML string and enforce the IOF XML 3.0 namespace.
-	 *
-	 * @param string $xml_content Raw XML string.
-	 * @return SimpleXMLElement|WP_Error
-	 */
-	private static function load_and_validate_xml( $xml_content ) {
+	public static function limit_error() {
+		return new WP_Error( 'iof_limits', __( 'This event exceeds the file or processing limits. Split the export into smaller events.', 'iofxmlresults' ) );
+	}
+
+	/** Reject document types and processing instructions before passing UTF-8 to libxml. */
+	public static function safe_xml_input( $xml_content ) {
+		return ! ( false !== strpos( $xml_content, "\0" ) || ! preg_match( '//u', $xml_content ) ||
+			preg_match( '/<!DOCTYPE|<!ENTITY|<\?(?!xml(?:\s|$))|<\?xml[^?]*encoding\s*=\s*["\'](?!utf-?8["\'])/i', $xml_content ) );
+	}
+
+	/** Use the same XML boundary for uploads, results, diagrams and legacy media. */
+	public static function load_and_validate_xml( $xml_content ) {
+		if ( strlen( $xml_content ) > self::MAX_BYTES || substr_count( $xml_content, '<' ) > 270000 ) {
+			return self::limit_error();
+		}
+		if ( ! self::safe_xml_input( $xml_content ) ) {
+			return new WP_Error( 'iofxmlresults_invalid_xml', __( 'Select a UTF-8 IOF XML export without document types or processing instructions.', 'iofxmlresults' ) );
+		}
 		$prev_use_errors = libxml_use_internal_errors( true );
 		$xml             = simplexml_load_string( $xml_content, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA );
 
 		if ( false === $xml ) {
-			$errors = libxml_get_errors();
 			libxml_clear_errors();
 			libxml_use_internal_errors( $prev_use_errors );
-			$msg = ! empty( $errors ) ? trim( $errors[0]->message ) : __( 'Invalid XML.', 'iofxmlresults' );
+			$msg = __( 'Invalid XML.', 'iofxmlresults' );
 			return new WP_Error( 'iofxmlresults_invalid_xml', $msg );
 		}
 
@@ -165,12 +187,43 @@ class IOFXMLResults_Parser {
 			);
 		}
 
+		// Count normalized elements, including prefixed IOF documents. Limit the
+		// rectangular split comparison as well as the number of source punches.
+		$xml->registerXPathNamespace( 'iof', self::IOF_XMLNS );
+		foreach ( array( 'ClassResult' => self::MAX_CLASSES, 'PersonResult' => self::MAX_RUNNERS,
+			'SplitTime' => self::MAX_SPLITS, 'Course' => 3000, 'Control' => 12000, 'CourseControl' => 10000 ) as $element => $limit ) {
+			if ( count( $xml->xpath( '//iof:' . $element ) ) > $limit ) {
+				return self::limit_error();
+			}
+		}
+		if ( $xml->xpath( '//iof:Result[count(iof:SplitTime)>500] | //iof:Course[count(iof:CourseControl)>' . self::MAX_CONTROLS . ']' ) ) {
+			return self::limit_error();
+		}
+		$budget = 0;
+		foreach ( $xml->children( self::IOF_XMLNS )->ClassResult as $class ) {
+			$width = (int) $class->Course->NumberOfControls;
+			foreach ( $class->PersonResult as $runner ) {
+				$width = max( $width, count( $runner->Result->SplitTime ?? array() ) );
+			}
+			if ( $width > 500 || $width < 0 ) {
+				return self::limit_error();
+			}
+			$budget += count( $class->PersonResult ) * $width;
+		}
+		if ( $budget > 60000 ) {
+			return self::limit_error();
+		}
 		return $xml;
 	}
 
 	/** Build split metadata only for the exact race and course approved for this class. */
-	private static function course_definition( $course, $control_coords, $true_north ) {
+	private static function course_definition( $course, $nodes ) {
 		$c_ns = $course->children( self::IOF_XMLNS );
+		$ids = array();
+		foreach ( $c_ns->CourseControl as $visit ) {
+			$ids[] = trim( (string) $visit->Control );
+		}
+		list( $control_coords, $location, $oriented ) = IOFXMLResults_Course_Data::coordinates( $nodes, $ids );
 		$length_meters = isset( $c_ns->Length ) ? (int) $c_ns->Length : 0;
 		$course_attrs  = $course->attributes();
 		$random_order  = isset( $course_attrs['randomOrder'] ) && in_array( strtolower( (string) $course_attrs['randomOrder'] ), array( 'true', '1' ), true );
@@ -216,7 +269,7 @@ class IOFXMLResults_Parser {
 			}
 		}
 
-		$course_map = self::build_course_map( $controls, $start_code, $finish_code, $control_coords, $true_north );
+		$course_map = self::build_course_map( $controls, $start_code, $finish_code, $control_coords, $oriented );
 
 		return array(
 			'length_meters'      => $length_meters,
@@ -224,70 +277,9 @@ class IOFXMLResults_Parser {
 			'controls'           => $controls,
 			'finish_leg_length'  => $finish_leg,
 			'random_order'       => $random_order,
+			'course_location'    => $location,
 			'course_map'         => $course_map,
 		);
-	}
-
-	/**
-	 * Extract planar coordinates for all Control nodes in RaceCourseData.
-	 *
-	 * Uses geographic positions for a north-up projection, or map coordinates when GPS is unavailable.
-	 *
-	 * @param SimpleXMLElement $rcd_ns RaceCourseData children in IOF namespace.
-	 * @return array Map of control ID => [ 'x' => float, 'y' => float ].
-	 */
-	private static function parse_race_control_coords( SimpleXMLElement $rcd_ns, &$true_north ) {
-		$map_coords = array();
-		$geo_coords = array();
-		$lat_sum    = 0.0;
-
-		foreach ( $rcd_ns->Control as $ctrl ) {
-			$ctrl_ns = $ctrl->children( self::IOF_XMLNS );
-			$id      = isset( $ctrl_ns->Id ) ? trim( (string) $ctrl_ns->Id ) : '';
-			if ( '' === $id ) {
-				continue;
-			}
-
-			if ( isset( $ctrl_ns->MapPosition ) ) {
-				$mp_attrs = $ctrl_ns->MapPosition->attributes();
-				if ( isset( $mp_attrs['x'], $mp_attrs['y'] ) && is_numeric( (string) $mp_attrs['x'] ) && is_numeric( (string) $mp_attrs['y'] ) ) {
-					$map_coords[ $id ] = array(
-						'x' => (float) $mp_attrs['x'],
-						'y' => (float) $mp_attrs['y'],
-					);
-				}
-			}
-
-			if ( isset( $ctrl_ns->Position ) ) {
-				$pos_attrs = $ctrl_ns->Position->attributes();
-				if ( isset( $pos_attrs['lng'], $pos_attrs['lat'] ) && is_numeric( (string) $pos_attrs['lng'] ) && is_numeric( (string) $pos_attrs['lat'] )
-					&& abs( (float) $pos_attrs['lat'] ) <= 90 && abs( (float) $pos_attrs['lng'] ) <= 180 ) {
-					$lat               = (float) $pos_attrs['lat'];
-					$lng               = (float) $pos_attrs['lng'];
-					$geo_coords[ $id ] = array(
-						'lat' => $lat,
-						'lng' => $lng,
-					);
-					$lat_sum          += $lat;
-				}
-			}
-		}
-
-		$true_north = ! empty( $geo_coords );
-		if ( $true_north ) {
-			$mean_lat = $lat_sum / count( $geo_coords );
-			$cos_lat  = cos( deg2rad( $mean_lat ) );
-			$out      = array();
-			foreach ( $geo_coords as $id => $g ) {
-				$out[ $id ] = array(
-					'x' => $g['lng'] * $cos_lat,
-					'y' => $g['lat'],
-				);
-			}
-			return $out;
-		}
-
-		return $map_coords;
 	}
 
 	/**
@@ -297,9 +289,10 @@ class IOFXMLResults_Parser {
 	 * @param string|null $start_code     Start control ID.
 	 * @param string|null $finish_code    Finish control ID.
 	 * @param array       $control_coords Map of control ID => [ 'x' => float, 'y' => float ].
-	 * @return array|null Course map data, or null if no coordinates exist.
+	 * @param bool        $oriented       Whether the coordinates use geographic east/north axes.
+	 * @return array|null Course map data, or null if fewer than two points exist.
 	 */
-	private static function build_course_map( array $controls, $start_code, $finish_code, array $control_coords, $true_north ) {
+	private static function build_course_map( array $controls, $start_code, $finish_code, array $control_coords, $oriented ) {
 		$ctrl_map = array();
 		$points   = array();
 
@@ -340,7 +333,7 @@ class IOFXMLResults_Parser {
 				'min_y' => min( $ys ),
 				'max_y' => max( $ys ),
 			),
-			'true_north' => $true_north,
+			'true_north' => $oriented,
 			'start'    => $start_pt,
 			'finish'   => $finish_pt,
 			'controls' => $ctrl_map,
@@ -388,18 +381,23 @@ class IOFXMLResults_Parser {
 			$data['classes'][] = self::read_class( $class_result );
 		}
 		$matches = null !== $course_xml ? IOFXMLResults_Course_Data::review( $course_xml, $data, $course_orders ) : array();
-		$coordinates = array();
+		$nodes = array();
+		$aligned = 0;
 		foreach ( $data['classes'] as $i => $class ) {
 			$definition = null;
 			if ( isset( $matches[ $i ] ) ) {
 				list( $race, $number, $course ) = $matches[ $i ];
-				if ( ! isset( $coordinates[ $number ] ) ) {
-					$points = self::parse_race_control_coords( $race, $north );
-					$coordinates[ $number ] = array( $points, $north );
+				if ( ! isset( $nodes[ $number ] ) ) {
+					$nodes[ $number ] = IOFXMLResults_Course_Data::control_nodes( $race );
 				}
-				$definition = self::course_definition( $course, ...$coordinates[ $number ] );
+				$definition = self::course_definition( $course, $nodes[ $number ] );
 			}
 			$order = $course_orders[ $i ] ?? $course_orders['*'] ?? 'auto';
+			// A large CourseData grid can expand even a short ResultList during alignment.
+			$aligned += count( $class['runners'] ) * count( $definition['controls'] ?? array() );
+			if ( $aligned > 60000 ) {
+				return self::limit_error();
+			}
 			$data['classes'][ $i ] = self::rank_class( $class, $order, $definition, $is_radio );
 		}
 		return $data;
@@ -552,6 +550,7 @@ class IOFXMLResults_Parser {
 		$class = array(
 			'course_order'       => $any_order ? 'any' : 'fixed',
 			'is_score'           => $is_score && $any_order,
+			'course_location'    => $course_def['course_location'] ?? null,
 			'course_map'         => $course_map,
 			'finish_leg_length'  => $course_def['finish_leg_length'] ?? null,
 			'length_meters'      => $length_meters,

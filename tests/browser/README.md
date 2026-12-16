@@ -1,6 +1,16 @@
-# Checkpoint 4 display review
+# Browser checks
 
-These captures show a disposable WordPress 7.1.5 installation running PHP 8.4 with the official Twenty Sixteen 3.9 parent theme and openardf.org’s public child-theme stylesheet, font rules and Additional CSS. The sidebar and site content are Playground fixtures. The same ten tests also run on Twenty Twenty-Five. Phone captures use a 390 × 844 touch viewport, and desktop captures use 1440 × 900. The tests also check a 320-pixel viewport.
+## What to verify in 1.2.5o
+
+- Open both the guide index and the Event Director’s Guide using the [documentation shortcode](../../docs/wordpress-administrator-guide.md#show-the-guides-on-your-site). Check the downloaded ZIP against the bundled file, follow links across guides and confirm cached links stay on the page where you started.
+- Confirm [Eno and Gray Owl](../fixtures/events/README.md) retain their standings, split times and routes. Verify both north settings, the caption, map grids without a known orientation and the editor warning after 2029.
+- In the [Eno practice exercise](../../docs/event-director-guide.md#practice-with-a-radio-event), verify 10 entrants with XML and 8 with the publication. A missing or mismatched publication should hide the results and downloads. Confirm the editor explains the failure. Removing the selection deliberately restores the XML rows. Test layout changes and old shortcodes too.
+- Test each **Advanced** privacy switch separately. Both start off. Showing card numbers must leave them out of the optional standings download. Check that a name search does not reduce the download to the matching rows.
+- Test a standard upload and [protection of older sources](../../docs/wordpress-administrator-guide.md#protect-older-uploads). Confirm signed-out visitors get placeholders. Check administrator recovery after deleting the test post and confirm unrelated uploads still follow the site's own rules.
+
+## Original checkpoint 4 display review
+
+These captures show a disposable WordPress 7.1.5 installation running PHP 8.4 with the official Twenty Sixteen 3.9 parent theme and openardf.org’s public child-theme stylesheet, font rules and Additional CSS. The sidebar and site content are Playground fixtures. The ten tests at that checkpoint also ran on Twenty Twenty-Five. Phone captures use a 390 × 844 touch viewport, and desktop captures use 1440 × 900. The tests also check a 320-pixel viewport.
 
 | Event | Desktop | Phone |
 | --- | --- | --- |
@@ -10,10 +20,10 @@ These captures show a disposable WordPress 7.1.5 installation running PHP 8.4 wi
 ## Reader checks
 
 - Find Alpha and Beta on White. At control 7 (36), Alpha took 5:07 and placed second, and Beta took 4:42 and placed first. Alpha’s finish leg is 4:04 and the White ideal is 38:30. Toggle cumulative times in White and verify Yellow stays independent.
-- Filter for Beta, clear the filter, then search for a nonexistent competitor. Beta keeps second place and clearing restores all seven entrants. The second embed has its own filter. The download in each header opens its original XML.
+- Filter for Beta, clear the filter, then search for a nonexistent competitor. Beta keeps second place and clearing restores all seven entrants. The second embed has its own filter. Each header in this test offers sanitized standings XML. Check that the download excludes card numbers, personal IDs and split records.
 - Expand the Long winner by keyboard or tap. Follow both additional punches and the 67 → 224 leg in 2:01, place 1. In Score-O, Ash and Birch’s 31 → 42 takes 1:00 and ties for first. Drift takes 1:15 and places third despite reaching the leg at a different visit.
 - The same attachment can use different course orders on one page, including warm-cache reads and per-class overrides. Zero points, an omitted score, repeated names, leading-zero bibs and long names remain distinguishable.
-- The editor can switch layouts and course order and see the server-rendered result. With JavaScript disabled, all selected standings and splits are readable. Existing embeds retain the [checkpoint 1 display](../baseline/README.md).
+- The editor can switch layouts and course order and see the server-rendered result. With JavaScript disabled, all selected standings and splits are readable. Compare classic tables with the [checkpoint 1 display](../baseline/README.md), allowing for the new privacy defaults.
 
 ## SI-Droid tablet comparison
 
