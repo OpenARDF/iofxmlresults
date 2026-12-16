@@ -37,6 +37,7 @@ require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-renderer.p
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-publication.php';
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-course-data.php';
 require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/class-iofxmlresults-radio.php';
+require_once IOFXMLRESULTS_PLUGIN_DIR . 'includes/md_renderer.php';
 
 /**
  * Plugin activation hook: create table and record current version.
